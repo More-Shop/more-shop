@@ -27,11 +27,6 @@ export function shade(hex: string, amount: number) {
   const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   return '#' + c.map((v) => Math.round(v * (1 - amount)).toString(16).padStart(2, '0')).join('');
 }
-/** Light colours (yellow, light green) need dark header text. */
-function textOn(hex: string) {
-  const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-  return (r * 299 + g * 587 + b * 114) / 1000 > 170 ? '#111827' : '#FFFFFF';
-}
 /** Drive share links → thumbnail URL LINE can load (same rule as the web app). */
 export function logoUrl(input?: string | null) {
   const s = (input ?? '').trim();
@@ -41,8 +36,25 @@ export function logoUrl(input?: string | null) {
   return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w400` : null;
 }
 
+/** LINE card palette: the whole card fades from orange at the top to white at the bottom (same look for every store). */
+export const CARD_THEME: {
+  start: string; center: string; end: string; angle: string; text: string;
+  soft: string; deep: string; button: string; bodyStart?: string; bodyEnd?: string;
+} = {
+  start: '#FB923C',     // orange (top of the header)
+  center: '#FDBA74',    // light orange
+  end: '#FFE7D1',       // peach (bottom of the header)
+  angle: '180deg',      // top → bottom
+  text: '#431407',      // dark brown text, readable on orange and white
+  soft: '#FFFFFF',      // white detail box
+  deep: '#C2410C',      // orange for highlighted values
+  button: '#EA580C',
+  bodyStart: '#FFE7D1', // body continues the fade: peach → white
+  bodyEnd: '#FFFFFF',
+};
+
 export function storeCard(store: CardStore, o: CardOpts): LineMessage {
-  const c = themeOf(store), fg = textOn(c), soft = tint(c, 0.9), deep = shade(c, 0.35), btn = fg === '#FFFFFF' ? c : deep;
+  const fg = CARD_THEME.text, soft = CARD_THEME.soft, deep = CARD_THEME.deep, btn = CARD_THEME.button;
   const logo = logoUrl(store.logo_url);
   const head: Record<string, unknown>[] = [];
   head.push({
@@ -74,8 +86,18 @@ export function storeCard(store: CardStore, o: CardOpts): LineMessage {
 
   const bubble: Record<string, unknown> = {
     type: 'bubble', size: 'kilo',
-    header: { type: 'box', layout: 'vertical', backgroundColor: c, paddingAll: '16px', contents: head },
-    body: { type: 'box', layout: 'vertical', paddingAll: '14px', contents: body },
+    header: {
+      type: 'box', layout: 'vertical', paddingAll: '16px', backgroundColor: CARD_THEME.center, contents: head,
+      background: { type: 'linearGradient', angle: CARD_THEME.angle, startColor: CARD_THEME.start, centerColor: CARD_THEME.center,
+                    centerPosition: '55%', endColor: CARD_THEME.end },
+    },
+    body: {
+      type: 'box', layout: 'vertical', paddingAll: '14px', contents: body,
+      ...(CARD_THEME.bodyStart && CARD_THEME.bodyEnd ? {
+        backgroundColor: CARD_THEME.bodyEnd,
+        background: { type: 'linearGradient', angle: '180deg', startColor: CARD_THEME.bodyStart, endColor: CARD_THEME.bodyEnd },
+      } : {}),
+    },
   };
   if (o.button) bubble.footer = {
     type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px',
