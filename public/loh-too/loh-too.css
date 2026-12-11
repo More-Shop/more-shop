@@ -240,3 +240,15 @@ textarea.in{min-height:88px;resize:vertical}
 @keyframes sk{to{background-position:-200% 0}}
 .back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--ink);font-weight:600;cursor:pointer;min-height:44px;padding:0 8px 0 0;margin-bottom:4px}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+/* หน้าผู้ขาย (seller.html) ไม่มีแถบเมนูร้านค้า */
+.nonav .bnav,.nonav .tnav{display:none!important}.nonav .wrap{padding-bottom:32px}
+.s28{width:28px;height:28px}
+/* แจ้งเตือนยอดขายใหม่บนหน้าผู้ขาย */
+.newsale{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;cursor:pointer;margin:0 0 16px;padding:14px 16px;border-radius:16px;background:var(--brand-grad);color:#fff;box-shadow:0 6px 18px rgba(168,16,42,.28);font:inherit;animation:nsPop .5s ease-out}
+.newsale span{flex:1;display:flex;flex-direction:column}.newsale b{font-family:Kanit,sans-serif;font-size:19px;line-height:26px;font-weight:600}.newsale small{font-size:14px;line-height:20px;opacity:.95}
+.newsale:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.tdot{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--danger,#b42318);color:#fff;font-size:12px;font-weight:600;margin-left:4px}
+.card.isnew{box-shadow:0 0 0 2px var(--secondary,#f5b400),var(--shadow-sm,0 1px 2px rgba(0,0,0,.06))}
+@keyframes nsPop{0%{transform:scale(.96);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.newsale{animation:none}}

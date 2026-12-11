@@ -1,6 +1,8 @@
 (function () {
 'use strict';
 var EXEC = 'https://script.google.com/macros/s/AKfycbxgZzgc4UsPfxnBMsW1YS4auEOoJ2UGHv9D7PCW3jZIqdPMgRp-rp8MQ6iSfyE_232r/exec';
+// หน้าร้าน (index.html) กับหน้าผู้ขาย (seller.html) แยกกัน: <body data-mode="shop|seller">
+var MODE = document.body.getAttribute('data-mode') === 'seller' ? 'seller' : 'shop';
 var B = (function () {
   var q = new URLSearchParams(location.search);
   return { page: q.get('page') || '', o: (q.get('o') || '').slice(0, 30), t: (q.get('t') || '').slice(0, 80), url: location.origin + location.pathname };
@@ -202,7 +204,7 @@ function qrImg(text) {
 }
 
 // ---------- นำทาง ----------
-var NAV = [['shop', 'ร้านค้า', 'store'], ['sell', 'ลงขาย', 'tag'], ['orders', 'คำสั่งซื้อ', 'list']];
+var NAV = MODE === 'seller' ? [] : [['shop', 'ร้านค้า', 'store'], ['orders', 'คำสั่งซื้อ', 'list']];
 function navTop(v) { return v === 'product' || v === 'checkout' ? 'shop' : v === 'order' ? 'orders' : v === 'pform' ? 'sell' : v; }
 function drawNav() {
   var cur = S.view ? navTop(S.view.v) : 'shop';
@@ -234,10 +236,12 @@ function render() {
   drawNav();
   var v = S.view.v, p = S.view.p;
   window.scrollTo(0, 0);
-  ({ shop: vShop, product: vProduct, checkout: vCheckout, order: vOrder, orders: vOrders, sell: vSell, pform: vPform, admin: vAdmin }[v] || vShop)(p);
+  var V = MODE === 'seller' ? { sell: vSell, pform: vPform } : { shop: vShop, product: vProduct, checkout: vCheckout, order: vOrder, orders: vOrders, admin: vAdmin };
+  (V[v] || (MODE === 'seller' ? vSell : vShop))(p);
 }
 window.addEventListener('popstate', function (e) { if (e && e.state && e.state.v) { S.dirty = false; S.view = e.state; render(); } });
-$('#logo').onclick = function () { go('shop'); };
+$('#logo').onclick = function () { go(MODE === 'seller' ? 'sell' : 'shop'); };
+if (MODE === 'seller') document.body.classList.add('nonav');
 
 // ---------- ร้านค้า ----------
 function loadInit(force) {
@@ -268,9 +272,8 @@ function errBox(e, id) {
 function drawShop() {
   var g = S.settings || {};
   main.innerHTML =
-    '<section class="hero" aria-label="ขายของกับร้าน"><div style="position:relative;z-index:1"><p class="h2">ของมือสอง สภาพดี คัดมาให้แล้ว</p>' +
-    '<p class="sm" style="margin:4px 0 12px;opacity:.95">มีของอยากขาย? ลงขายฟรี ร้านหัก GP ' + (g.gpPct || 5) + '% เฉพาะชิ้นที่ขายได้</p>' +
-    '<button class="btn sec sm" id="toSell">' + ic('tag', 's18') + 'ลงขายสินค้าของคุณ</button></div></section>' +
+    '<section class="hero" aria-label="ร้าน Loh Too"><div style="position:relative;z-index:1"><p class="h2">ของมือสอง สภาพดี คัดมาให้แล้ว</p>' +
+    '<p class="sm" style="margin:4px 0 0;opacity:.95">สั่งซื้อ โอนผ่านพร้อมเพย์ แนบสลิป รับของได้เลย</p></div></section>' +
     '<label class="search">' + ic('search', 's20') + '<input id="q" type="search" placeholder="ค้นหาสินค้า เช่น เสื้อ ลิปสติก รองเท้า" value="' + esc(S.q) + '" aria-label="ค้นหาสินค้า"><button type="button" class="x" id="qx" aria-label="ล้างคำค้น"' + (S.q ? '' : ' hidden') + '>' + ic('x', 's18') + '</button></label>' +
     '<div class="chips" id="chips" role="group" aria-label="หมวดสินค้า"></div>' +
     '<div class="tools"><span class="sm muted" id="cnt"></span><select class="sel" id="sort" aria-label="เรียงสินค้า">' +
@@ -278,7 +281,6 @@ function drawShop() {
     '<div class="pgrid" id="grid"></div>' +
     '<p class="foot">' + esc(g.shopName || 'Loh Too') + (g.contact ? ' · ติดต่อร้าน: ' + esc(g.contact) : '') + '<br><button type="button" id="toAdmin">สำหรับแอดมินร้าน</button></p>';
   $('#sort').value = S.sort;
-  $('#toSell').onclick = function () { go('sell'); };
   $('#toAdmin').onclick = function () { go('admin'); };
   var q = $('#q');
   q.oninput = function () { S.q = q.value; $('#qx').hidden = !q.value; drawGrid(); };
@@ -300,9 +302,7 @@ function drawGrid() {
   $('#cnt').textContent = 'พบ ' + list.length + ' ชิ้น';
   if (!list.length) {
     $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1">' + ic('search') + '<p class="h3" style="color:var(--ink)">' +
-      (S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'ยังไม่มีสินค้าวางขาย') + '</p><p>' + (S.products.length ? 'ลองคำค้นอื่น หรือเลือก "ทั้งหมด"' : 'เป็นคนแรกที่ลงขายของมือสองกับเรา') + '</p>' +
-      (S.products.length ? '' : '<button class="btn pri" id="emSell">ลงขายสินค้า</button>') + '</div>';
-    var b = $('#emSell'); if (b) b.onclick = function () { go('sell'); };
+      (S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'ยังไม่มีสินค้าวางขาย') + '</p><p>' + (S.products.length ? 'ลองคำค้นอื่น หรือเลือก "ทั้งหมด"' : 'สินค้าใหม่กำลังจะมา แวะกลับมาดูอีกครั้งนะ') + '</p></div>';
     return;
   }
   $('#grid').innerHTML = list.map(function (p) {
@@ -593,7 +593,15 @@ function sellerAuthFail(e) {
   if (e && e.auth) { S.seller = ''; lsSet('ms_seller_tok', ''); S.sd = null; toast(niceErr(e), false); go('sell', {}, true); return true; }
   return false;
 }
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+function needInit(again) {
+  if (S.settings) return false;
+  main.innerHTML = '<div class="sk" style="height:420px"></div>';
+  loadInit().then(again).catch(function (e) { main.innerHTML = errBox(e); $('#retry').onclick = function () { render(); }; });
+  return true;
+}
 function vSell() {
+  if (needInit(function () { if (S.view.v === 'sell') vSell(); })) return;
   if (S.seller) return sellerHome();
   var g = S.settings || { gpPct: 5, banks: [] };
   var mode = S.sMode || (lsGet('ms_seller_phone', '') ? 'login' : 'reg');
@@ -626,6 +634,7 @@ function vSell() {
     '<label class="fld"><span class="lb">ชื่อ-นามสกุล <span class="req">*</span></span><input class="in" id="rn" autocomplete="name"></label>' +
     '<label class="fld"><span class="lb">ชื่อเล่น / ชื่อร้าน</span><input class="in" id="rk" placeholder="แสดงในหน้าสินค้า"></label>' +
     '<label class="fld"><span class="lb">เบอร์โทร <span class="req">*</span></span><input class="in" id="rp" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel"><span class="hint">ใช้เข้าสู่ระบบ และให้ร้านติดต่อ</span></label>' +
+    '<label class="fld"><span class="lb">อีเมล <span class="req">*</span></span><input class="in" id="re" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@gmail.com"><span class="hint">ระบบส่งอีเมลแจ้งทันทีเมื่อสินค้าของคุณขายได้</span></label>' +
     '<label class="fld"><span class="lb">LINE ID</span><input class="in" id="rl" autocapitalize="off"></label>' +
     '<label class="fld"><span class="lb">ตั้ง PIN 6 หลัก <span class="req">*</span></span><input class="in" id="rpin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"><span class="hint">ใช้เข้าสู่ระบบ ห้ามใช้เลขเรียง เช่น 123456</span></label>' +
     '<label class="fld"><span class="lb">ยืนยัน PIN <span class="req">*</span></span><input class="in" id="rpin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>' +
@@ -645,10 +654,11 @@ function vSell() {
     '<button class="btn pri lg block" id="reg">สมัครและเริ่มลงขาย</button></section>';
   ['rp', 'rpin', 'rpin2', 'rno', 'rpp'].forEach(function (id) { var mx = { rp: 10, rpin: 6, rpin2: 6, rno: 15, rpp: 13 }[id]; $('#' + id).oninput = function () { this.value = digits(this.value).slice(0, mx); }; });
   $('#reg').onclick = function () {
-    var f = { name: $('#rn').value.trim(), nick: $('#rk').value.trim(), phone: digits($('#rp').value), lineId: $('#rl').value.trim(), pin: $('#rpin').value,
+    var f = { name: $('#rn').value.trim(), nick: $('#rk').value.trim(), phone: digits($('#rp').value), email: $('#re').value.trim(), lineId: $('#rl').value.trim(), pin: $('#rpin').value,
       pickup: $('#ra').value.trim(), bankName: $('#rb').value, accountNo: digits($('#rno').value), accountName: $('#rname').value.trim(), promptpay: digits($('#rpp').value), acceptGp: $('#rgp').checked };
     if (f.name.length < 4) return markBad($('#rn'), 'กรุณากรอกชื่อ-นามสกุล');
     if (!/^0\d{9}$/.test(f.phone)) return markBad($('#rp'), 'เบอร์โทร 10 หลัก ขึ้นต้นด้วย 0');
+    if (!EMAIL_RE.test(f.email)) return markBad($('#re'), 'กรุณากรอกอีเมลให้ถูกต้อง');
     if (!/^\d{6}$/.test(f.pin)) return markBad($('#rpin'), 'PIN ต้องเป็นตัวเลข 6 หลัก');
     if (f.pin !== $('#rpin2').value) return markBad($('#rpin2'), 'PIN ทั้งสองช่องไม่ตรงกัน');
     if (!f.bankName) return markBad($('#rb'), 'กรุณาเลือกธนาคาร');
@@ -685,10 +695,36 @@ function sellerHome() {
     '<button class="btn sec" id="addP" style="margin-top:12px">' + ic('plus', 's20') + 'ลงขายสินค้าใหม่</button></div></section>' +
     '<div class="kpis" style="margin-bottom:16px"><div class="kpi"><b>' + cnt.available + '</b><span>วางขายอยู่</span></div><div class="kpi"><b>' + d.sales.length + '</b><span>ขายได้แล้ว</span></div>' +
     '<div class="kpi"><b style="color:var(--primary-text)">' + money(wait) + '</b><span>รอร้านโอนให้</span></div></div>' +
-    '<div class="tabs" role="tablist"><button role="tab" data-t="items" aria-selected="' + (S.sTab === 'items') + '">สินค้าของฉัน</button><button role="tab" data-t="sales" aria-selected="' + (S.sTab === 'sales') + '">ยอดขาย' + (d.sales.filter(function (x) { return x.status === 'paid'; }).length ? ' (' + d.sales.filter(function (x) { return x.status === 'paid'; }).length + ')' : '') + '</button><button role="tab" data-t="acc" aria-selected="' + (S.sTab === 'acc') + '">บัญชีของฉัน</button></div><div id="stab"></div>';
+    (!me.email ? '<div class="box warn sm" style="margin-bottom:16px"><h4>' + ic('alert', 's20') + 'ยังไม่ได้ใส่อีเมล</h4><p>ใส่อีเมลในแท็บ "บัญชีของฉัน" เพื่อรับแจ้งเตือนเมื่อสินค้าขายได้</p></div>' : '') +
+    (d.newSales && S.sTab !== 'sales' ? '<button type="button" class="newsale" id="newSale">' + ic('checkc', 's28') + '<span><b>ขายแล้ว ' + d.newSales + ' ชิ้น!</b><small>แตะเพื่อดูรายละเอียด และส่งของให้ลูกค้า</small></span>' + '<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' : '') +
+    '<div class="tabs" role="tablist"><button role="tab" data-t="items" aria-selected="' + (S.sTab === 'items') + '">สินค้าของฉัน</button><button role="tab" data-t="sales" aria-selected="' + (S.sTab === 'sales') + '">ยอดขาย' + (d.newSales ? ' <span class="tdot" aria-label="ใหม่ ' + d.newSales + ' รายการ">' + d.newSales + '</span>' : '') + '</button><button role="tab" data-t="acc" aria-selected="' + (S.sTab === 'acc') + '">บัญชีของฉัน</button></div><div id="stab"></div>';
   $('#addP').onclick = function () { go('pform', {}); };
+  var ns = $('#newSale'); if (ns) ns.onclick = function () { S.sTab = 'sales'; sellerHome(); };
   $$('.tabs button').forEach(function (b) { b.onclick = function () { S.sTab = b.dataset.t; sellerHome(); }; });
   ({ items: sItems, sales: sSales, acc: sAcc })[S.sTab]();
+  if (S.sTab === 'sales' && d.newSales) {
+    d.newSales = 0;
+    call('sellerSeen', S.seller).then(function () { S.sd.sales.forEach(function (x) { setTimeout(function () { x.isNew = false; }, 0); }); }).catch(function () {});
+  }
+  salePoll();
+}
+// แจ้งเตือนบนหน้าผู้ขาย: เช็คยอดขายใหม่ทุก 30 วินาที ระหว่างเปิดหน้านี้ไว้
+var pollT = null, pollN = -1;
+function salePoll() {
+  if (pollT || MODE !== 'seller') return;
+  pollN = S.sd ? S.sd.newSales : 0;
+  pollT = setInterval(function () {
+    if (!S.seller || !S.sd || document.hidden || S.view.v !== 'sell') return;
+    call('sellerPing', S.seller).then(function (r) {
+      if (r.newSales > pollN && r.items[0]) {
+        var t = 'ขายแล้ว: ' + r.items[0].title + (r.newSales - pollN > 1 ? ' และอีก ' + (r.newSales - pollN - 1) + ' ชิ้น' : '');
+        toast(t);
+        try { if (window.Notification && Notification.permission === 'granted') new Notification('Loh Too · สินค้าขายได้แล้ว', { body: t }); } catch (e) {}
+        loadSeller().then(function () { if (S.view.v === 'sell' && S.sTab !== 'acc') sellerHome(); });
+      }
+      pollN = r.newSales;
+    }).catch(function () {});
+  }, 30000);
 }
 function sItems() {
   var d = S.sd, f = S.sFilter;
@@ -731,7 +767,7 @@ function sItems() {
 function sSales() {
   var s = S.sd.sales;
   $('#stab').innerHTML = s.length ? s.map(function (x) {
-    return '<section class="card stack"><div class="row between" style="flex-wrap:wrap"><b>' + esc(x.title) + '</b>' +
+    return '<section class="card stack' + (x.isNew ? ' isnew' : '') + '"><div class="row between" style="flex-wrap:wrap"><b>' + (x.isNew ? '<span class="badge b-pri" style="margin-right:6px">ใหม่</span>' : '') + esc(x.title) + '</b>' +
       (x.status === 'done' ? '<span class="badge b-ok">' + ic('checkc', 's18') + 'ร้านโอนให้แล้ว ' + thDate(x.payoutAt, false) + '</span>' : '<span class="badge b-warn">' + ic('clock', 's18') + 'รอร้านโอนให้</span>') + '</div>' +
       '<div class="sum sm"><div class="r"><span>ราคาขาย</span><span>' + money(x.price) + '</span></div><div class="r"><span>หัก GP ' + x.gpPct + '%</span><span style="color:var(--danger)">− ' + money(x.gp) + '</span></div>' +
       (x.shipFee ? '<div class="r"><span>ค่าส่ง/นัดรับ</span><span>+ ' + money(x.shipFee) + '</span></div>' : '') + '<div class="r tot" style="font-size:18px"><span>คุณได้รับ</span><b>' + money(x.net) + '</b></div></div>' +
@@ -747,6 +783,7 @@ function sAcc() {
     '<label class="fld"><span class="lb">ชื่อ-นามสกุล *</span><input class="in" id="an" value="' + esc(me.name) + '"></label>' +
     '<label class="fld"><span class="lb">ชื่อเล่น / ชื่อร้าน</span><input class="in" id="ak" value="' + esc(me.nick) + '"></label>' +
     '<label class="fld"><span class="lb">เบอร์โทร (ใช้เข้าสู่ระบบ)</span><input class="in" value="' + esc(me.phone) + '" disabled></label>' +
+    '<label class="fld"><span class="lb">อีเมล (รับแจ้งเมื่อขายได้) *</span><input class="in" id="ae" type="email" inputmode="email" autocapitalize="off" value="' + esc(me.email) + '"></label>' +
     '<label class="fld"><span class="lb">LINE ID</span><input class="in" id="al" value="' + esc(me.lineId) + '"></label></div>' +
     '<label class="fld"><span class="lb">จุดรับสินค้า / พื้นที่นัดรับ</span><input class="in" id="aa" value="' + esc(me.pickup) + '"></label>' +
     '<h2 class="h3">บัญชีรับเงิน</h2><div class="grid2"><label class="fld"><span class="lb">ธนาคาร *</span><select class="in" id="ab">' + banks + '</select></label>' +
@@ -757,9 +794,11 @@ function sAcc() {
     '<button class="btn pri block" id="saveAcc">บันทึกข้อมูล</button></section>' +
     '<section class="card stack"><h2 class="h3">เปลี่ยน PIN</h2><div class="grid2"><label class="fld"><span class="lb">PIN เดิม</span><input class="in" id="op" type="password" inputmode="numeric" maxlength="6"></label>' +
     '<label class="fld"><span class="lb">PIN ใหม่ 6 หลัก</span><input class="in" id="np" type="password" inputmode="numeric" maxlength="6"></label></div><button class="btn out block" id="savePin">' + ic('key', 's18') + 'เปลี่ยน PIN</button></section>' +
+    (window.Notification && Notification.permission !== 'granted' && Notification.permission !== 'denied' ? '<section class="card stack"><h2 class="h3">แจ้งเตือนบนเครื่องนี้</h2><p class="sm muted" style="margin:0">ให้เครื่องเด้งแจ้งเตือนเมื่อขายได้ ขณะเปิดหน้านี้ค้างไว้ (อีเมลจะส่งถึงคุณเสมอ)</p><button class="btn out block" id="notiOn">เปิดแจ้งเตือน</button></section>' : '') +
     '<button class="btn ghost block" id="logout" style="margin-top:12px">' + ic('logout', 's20') + 'ออกจากระบบผู้ขาย</button>';
   $('#saveAcc').onclick = function () {
-    var btn = this, f = { name: $('#an').value, nick: $('#ak').value, lineId: $('#al').value, pickup: $('#aa').value, bankName: $('#ab').value, accountNo: digits($('#ano').value), accountName: $('#aname').value, promptpay: digits($('#app').value) };
+    var btn = this, f = { name: $('#an').value, nick: $('#ak').value, email: $('#ae').value.trim(), lineId: $('#al').value, pickup: $('#aa').value, bankName: $('#ab').value, accountNo: digits($('#ano').value), accountName: $('#aname').value, promptpay: digits($('#app').value) };
+    if (!EMAIL_RE.test(f.email)) return markBad($('#ae'), 'กรุณากรอกอีเมลให้ถูกต้อง');
     if (!/^\d{10,15}$/.test(f.accountNo)) return markBad($('#ano'), 'เลขที่บัญชี 10–15 หลัก');
     setLoading(btn, true, 'กำลังบันทึก…');
     call('sellerUpdate', S.seller, f).then(function (m) { S.sd.me = m; setLoading(btn, false); toast('บันทึกข้อมูลแล้ว'); }).catch(function (e) { setLoading(btn, false); if (!sellerAuthFail(e)) toast(niceErr(e), false); });
@@ -771,11 +810,13 @@ function sAcc() {
     call('sellerChangePin', S.seller, $('#op').value, $('#np').value).then(function () { setLoading(btn, false); $('#op').value = $('#np').value = ''; toast('เปลี่ยน PIN แล้ว'); })
       .catch(function (e) { setLoading(btn, false); if (!sellerAuthFail(e)) markBad($('#op'), niceErr(e)); });
   };
+  var nb = $('#notiOn'); if (nb) nb.onclick = function () { Notification.requestPermission().then(function (r) { toast(r === 'granted' ? 'เปิดแจ้งเตือนแล้ว' : 'ไม่ได้เปิดแจ้งเตือน', r === 'granted'); sAcc(); }); };
   $('#logout').onclick = function () { call('sellerLogout', S.seller).catch(function () {}); S.seller = ''; S.sd = null; lsSet('ms_seller_tok', ''); S.sMode = 'login'; go('sell', {}, true); };
 }
 
 // ---------- ฟอร์มลงขาย ----------
 function vPform(p) {
+  if (needInit(function () { if (S.view.v === 'pform') vPform(p); })) return;
   if (!S.seller) return go('sell', {}, true);
   if (!S.sd) { main.innerHTML = '<div class="sk" style="height:400px"></div>'; loadSeller().then(function () { if (S.view.v === 'pform') vPform(p); }).catch(function (e) { if (!sellerAuthFail(e)) { main.innerHTML = errBox(e); $('#retry').onclick = function () { render(); }; } }); return; }
   var old = p.id ? S.sd.products.filter(function (x) { return x.id === p.id; })[0] : null;
@@ -938,7 +979,8 @@ function orderCard(o) {
   var flags = (o.status === 'paid' || o.status === 'done') ? '<div class="row xs" style="gap:10px;flex-wrap:wrap">' +
     (o.drive_done ? '<span class="badge b-ok">' + ic('check', 's18') + 'ย้ายไป Drive แล้ว</span>' : '<span class="badge b-dan">' + ic('alert', 's18') + 'ยังไม่ได้ย้ายไป Drive</span>') +
     (o.line_sent ? '<span class="badge b-ok">' + ic('check', 's18') + 'แจ้ง LINE แล้ว</span>' : '<span class="badge b-dan">' + ic('alert', 's18') + 'ยังไม่ได้แจ้ง LINE</span>') +
-    (!o.drive_done || !o.line_sent ? '<button class="btn out sm" data-oa="retry" data-id="' + o.id + '">ลองอีกครั้ง</button>' : '') + '</div>' : '';
+    (!o.drive_done || !o.line_sent ? '<button class="btn out sm" data-oa="retry" data-id="' + o.id + '">ลองอีกครั้ง</button>' : '') +
+    (o.seller_mailed ? '<span class="badge b-ok">' + ic('check', 's18') + 'อีเมลถึงผู้ขายแล้ว</span>' : '<span class="badge b-warn">' + ic('alert', 's18') + 'ยังไม่ได้อีเมลถึงผู้ขาย</span><button class="btn out sm" data-oa="mail" data-id="' + o.id + '">ส่งอีเมลอีกครั้ง</button>') + '</div>' : '';
   var acts = '';
   if (o.status === 'paid' || o.status === 'done') acts += o.drive_slip_url ? '<a class="btn out sm" href="' + esc(o.drive_slip_url) + '" target="_blank" rel="noopener">' + ic('image', 's18') + 'ดูสลิป</a>' : '<button class="btn out sm" data-oa="slip" data-id="' + o.id + '">' + ic('image', 's18') + 'ดูสลิป</button>';
   if (o.drive_folder_url) acts += '<a class="btn out sm" href="' + esc(o.drive_folder_url) + '" target="_blank" rel="noopener">' + ic('folder', 's18') + 'โฟลเดอร์</a>';
@@ -962,7 +1004,7 @@ function orderAct(id, act, btn) {
   var o = S.ad.orders.filter(function (x) { return x.id === id; })[0];
   function run(extra, label) {
     var done = busy(label || 'กำลังบันทึก…');
-    return call('adminOrderAction', S.admin, id, act, extra).then(function (n) {
+    return call('adminOrderAction', S.admin, id, act === 'mail' ? 'retry' : act, act === 'mail' ? 'mail' : extra).then(function (n) {
       done(); S.ad.orders = S.ad.orders.map(function (x) { return x.id === id ? n : x; }); toast('บันทึกแล้ว'); aOrders();
     }).catch(function (e) { done(); if (!adminFail(e)) ask({ title: 'ทำรายการไม่สำเร็จ', text: niceErr(e), cancel: false }).then(function () { if (act === 'retry') loadAdmin().then(aOrders); }); });
   }
@@ -988,6 +1030,7 @@ function orderAct(id, act, btn) {
       .then(function (y) { if (y) run($('#cr') ? $('#cr').value : ''); });
   }
   if (act === 'retry') return run('line', 'กำลังย้ายไป Drive และส่ง LINE…');
+  if (act === 'mail') return run('mail', 'กำลังส่งอีเมลถึงผู้ขาย…');
   run('');
 }
 function aProducts() {
@@ -1024,7 +1067,7 @@ function aSellers() {
   $('#atab').innerHTML = d.sellers.length ? d.sellers.map(function (s) {
     return '<section class="card stack"><div class="row between" style="flex-wrap:wrap"><b>' + esc(s.name) + (s.nick ? ' (' + esc(s.nick) + ')' : '') + '</b>' +
       (s.status === 'active' ? '<span class="badge b-ok">' + ic('check', 's18') + 'ใช้งาน</span>' : '<span class="badge b-dan">' + ic('ban', 's18') + 'ระงับ</span>') + '</div>' +
-      '<div class="sm">' + esc(s.code) + ' · <a href="tel:' + esc(s.phone) + '">' + esc(s.phone) + '</a>' + (s.line_id ? ' · LINE ' + esc(s.line_id) : '') + ' · สินค้า ' + (n[s.id] || 0) + ' ชิ้น</div>' +
+      '<div class="sm">' + esc(s.code) + ' · <a href="tel:' + esc(s.phone) + '">' + esc(s.phone) + '</a>' + (s.email ? ' · ' + esc(s.email) : ' · <span style="color:var(--danger)">ยังไม่มีอีเมล</span>') + (s.line_id ? ' · LINE ' + esc(s.line_id) : '') + ' · สินค้า ' + (n[s.id] || 0) + ' ชิ้น</div>' +
       '<div class="sm muted">' + esc(s.bank_name) + ' ' + esc(s.account_no) + ' · ' + esc(s.account_name) + (s.promptpay ? ' · พร้อมเพย์ ' + esc(s.promptpay) : '') + '</div>' +
       '<div class="xs muted">สมัคร ' + thDate(s.created_at) + ' · ยอมรับ GP ' + s.gp_pct + '% · จุดรับ: ' + esc(s.pickup_place || '-') + '</div>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn out sm" data-sa="resetPin" data-id="' + s.id + '">' + ic('key', 's18') + 'ตั้ง PIN ใหม่</button>' +
@@ -1157,7 +1200,7 @@ function aSet() {
 }
 
 // ---------- เริ่มต้น ----------
-var start = B.page === 'admin' ? { v: 'admin', p: {} } : B.o && B.t ? { v: 'order', p: { code: B.o, token: B.t } } : { v: 'shop', p: {} };
+var start = MODE === 'seller' ? { v: 'sell', p: {} } : B.page === 'admin' ? { v: 'admin', p: {} } : B.o && B.t ? { v: 'order', p: { code: B.o, token: B.t } } : { v: 'shop', p: {} };
 if (start.v === 'order') {
   var l0 = lsGet('ms_orders', []);
   if (!l0.some(function (o) { return o.code === B.o; })) { l0.unshift({ code: B.o, token: B.t, title: '', at: Date.now(), st: 'pending' }); lsSet('ms_orders', l0.slice(0, 30)); }
