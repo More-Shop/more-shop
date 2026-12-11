@@ -1,6 +1,8 @@
 (function () {
 'use strict';
 var EXEC = 'https://script.google.com/macros/s/AKfycbxgZzgc4UsPfxnBMsW1YS4auEOoJ2UGHv9D7PCW3jZIqdPMgRp-rp8MQ6iSfyE_232r/exec';
+// อ่านหน้าร้าน / รายละเอียดสินค้าตรงจาก Supabase (เร็วกว่าผ่าน Apps Script) ถ้าไม่สำเร็จจะกลับไปใช้ Apps Script เอง
+var EDGE = 'https://hkvymaeujxtlyyqrergt.supabase.co/functions/v1/moreshop';
 // หน้าเดียว: ร้านค้า / ลงขาย / คำสั่งซื้อ (?page=sell เปิดหน้าลงขาย, ?page=admin หลังร้าน)
 var B = (function () {
   var q = new URLSearchParams(location.search);
@@ -90,6 +92,21 @@ function call(fn) {
       })
       .catch(function (e) { clearTimeout(tm); rej(new Error(e && e.name === 'AbortError' ? 'ระบบตอบช้าเกินไป ลองใหม่อีกครั้ง' : niceErr(e))); });
   });
+}
+
+function fast(op, extra, fb) {
+  var body = { op: op }; for (var k in extra) body[k] = extra[k];
+  var ctl = window.AbortController ? new AbortController() : null;
+  var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+  return fetch(EDGE, { method: 'POST', body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined })
+    .then(function (x) { return x.json(); })
+    .then(function (r) {
+      clearTimeout(tm);
+      if (r && r.ok) return r.data;
+      if (r && r.error && r.error !== 'nosettings') throw Object.assign(new Error(r.error), { hard: true });
+      throw new Error('fallback');
+    })
+    .catch(function (e) { clearTimeout(tm); if (e && e.hard) throw e; return fb(); });
 }
 
 // ---------- กล่องแจ้ง / รอ / ยืนยัน ----------
@@ -267,7 +284,7 @@ $('#logo').onclick = function () { go('shop'); };
 function loadInit(force) {
   var cached = lsGet('ms_init', null);
   if (cached && !S.settings) applyInit(cached);
-  return call('init').then(function (d) { lsSet('ms_init', d); var ch = JSON.stringify(d) !== JSON.stringify(cached); applyInit(d); return ch; });
+  return fast('pub_init', {}, function () { return call('init'); }).then(function (d) { lsSet('ms_init', d); var ch = JSON.stringify(d) !== JSON.stringify(cached); applyInit(d); return ch; });
 }
 function applyInit(d) {
   S.settings = d.settings; S.cats = d.categories; S.products = d.products;
@@ -358,7 +375,7 @@ function vProduct(p) {
   main.innerHTML = backBtn('กลับหน้าร้าน', 'shop') + '<div class="pdet"><div class="sk" style="aspect-ratio:1/1"></div><div class="stack"><div class="sk" style="height:32px"></div><div class="sk" style="height:120px"></div></div></div>';
   bindBack('shop');
   if (card) drawProduct({ id: card.id, code: card.code, title: card.title, price: card.price, condition: card.condition, size: card.size, images: card.img ? [card.img] : [], category: catName(card.categoryId), status: 'available', seller: {}, loading: true });
-  call('product', p.id).then(function (d) { if (S.view.v === 'product' && S.view.p.id === p.id) drawProduct(d); }).catch(function (e) {
+  fast('pub_product', { id: p.id }, function () { return call('product', p.id); }).then(function (d) { if (S.view.v === 'product' && S.view.p.id === p.id) drawProduct(d); }).catch(function (e) {
     if (S.view.v !== 'product') return;
     main.innerHTML = backBtn('กลับหน้าร้าน', 'shop') + '<div class="empty">' + ic('alert') + '<p class="h3" style="color:var(--ink)">' + esc(niceErr(e)) + '</p><button class="btn pri" id="b2">ดูสินค้าอื่น</button></div>';
     bindBack('shop'); $('#b2').onclick = function () { go('shop'); };
