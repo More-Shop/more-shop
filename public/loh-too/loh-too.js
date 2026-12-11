@@ -1,8 +1,7 @@
 (function () {
 'use strict';
 var EXEC = 'https://script.google.com/macros/s/AKfycbxgZzgc4UsPfxnBMsW1YS4auEOoJ2UGHv9D7PCW3jZIqdPMgRp-rp8MQ6iSfyE_232r/exec';
-// หน้าร้าน (index.html) กับหน้าผู้ขาย (seller.html) แยกกัน: <body data-mode="shop|seller">
-var MODE = document.body.getAttribute('data-mode') === 'seller' ? 'seller' : 'shop';
+// หน้าเดียว: ร้านค้า / ลงขาย / คำสั่งซื้อ (?page=sell เปิดหน้าลงขาย, ?page=admin หลังร้าน)
 var B = (function () {
   var q = new URLSearchParams(location.search);
   return { page: q.get('page') || '', o: (q.get('o') || '').slice(0, 30), t: (q.get('t') || '').slice(0, 80), url: location.origin + location.pathname };
@@ -159,6 +158,27 @@ function markBad(el, msg) {
   el.addEventListener('input', function f() { el.classList.remove('bad'); e.remove(); el.removeEventListener('input', f); });
   return false;
 }
+// โลโก้: ย่อเหลือ 512px · PNG เก็บพื้นใสไว้ (ไม่เติมพื้นขาว)
+function logoImg(file, png) {
+  return new Promise(function (res, rej) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var w = im.naturalWidth, h = im.naturalHeight, s = Math.min(1, 512 / Math.max(w, h));
+        w = Math.round(w * s); h = Math.round(h * s);
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        var x = c.getContext('2d'); if (!png) { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); }
+        x.drawImage(im, 0, 0, w, h);
+        res(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .9));
+      };
+      im.onerror = function () { rej(new Error('เปิดรูปนี้ไม่ได้ กรุณาเลือกรูปแบบ JPG หรือ PNG')); };
+      im.src = fr.result;
+    };
+    fr.onerror = function () { rej(new Error('อ่านไฟล์ไม่ได้ กรุณาเลือกใหม่')); };
+    fr.readAsDataURL(file);
+  });
+}
 function compress(file, max, q) {
   return new Promise(function (res, rej) {
     var fr = new FileReader();
@@ -204,14 +224,15 @@ function qrImg(text) {
 }
 
 // ---------- นำทาง ----------
-var NAV = MODE === 'seller' ? [] : [['shop', 'ร้านค้า', 'store'], ['orders', 'คำสั่งซื้อ', 'list']];
+var NAV = [['shop', 'ร้านค้า', 'store'], ['sell', 'ลงขาย', 'tag'], ['orders', 'คำสั่งซื้อ', 'list']];
 function navTop(v) { return v === 'product' || v === 'checkout' ? 'shop' : v === 'order' ? 'orders' : v === 'pform' ? 'sell' : v; }
 function drawNav() {
   var cur = S.view ? navTop(S.view.v) : 'shop';
   var pend = lsGet('ms_orders', []).filter(function (o) { return o.st === 'pending'; }).length;
   var h = NAV.map(function (n) {
     return '<button type="button" data-go="' + n[0] + '"' + (cur === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2], 's20') + '<span>' + n[1] + '</span>' +
-      (n[0] === 'orders' && pend ? '<span class="dot" aria-label="รอแนบสลิป ' + pend + ' รายการ">' + pend + '</span>' : '') + '</button>';
+      (n[0] === 'orders' && pend ? '<span class="dot" aria-label="รอแนบสลิป ' + pend + ' รายการ">' + pend + '</span>' : '') +
+      (n[0] === 'sell' && S.sd && S.sd.newSales ? '<span class="dot" aria-label="ขายได้ใหม่ ' + S.sd.newSales + ' ชิ้น">' + S.sd.newSales + '</span>' : '') + '</button>';
   }).join('');
   $('#bnav').innerHTML = h; $('#tnav').innerHTML = h;
   $$('[data-go]').forEach(function (b) { b.onclick = function () { go(b.dataset.go); }; });
@@ -236,12 +257,11 @@ function render() {
   drawNav();
   var v = S.view.v, p = S.view.p;
   window.scrollTo(0, 0);
-  var V = MODE === 'seller' ? { sell: vSell, pform: vPform } : { shop: vShop, product: vProduct, checkout: vCheckout, order: vOrder, orders: vOrders, admin: vAdmin };
-  (V[v] || (MODE === 'seller' ? vSell : vShop))(p);
+  var V = { shop: vShop, product: vProduct, checkout: vCheckout, order: vOrder, orders: vOrders, sell: vSell, pform: vPform, admin: vAdmin };
+  (V[v] || vShop)(p);
 }
 window.addEventListener('popstate', function (e) { if (e && e.state && e.state.v) { S.dirty = false; S.view = e.state; render(); } });
-$('#logo').onclick = function () { go(MODE === 'seller' ? 'sell' : 'shop'); };
-if (MODE === 'seller') document.body.classList.add('nonav');
+$('#logo').onclick = function () { go('shop'); };
 
 // ---------- ร้านค้า ----------
 function loadInit(force) {
@@ -252,6 +272,17 @@ function loadInit(force) {
 function applyInit(d) {
   S.settings = d.settings; S.cats = d.categories; S.products = d.products;
   $('#shopName').textContent = d.settings.shopName || 'Loh Too';
+  setLogo(d.settings.logo || '');
+}
+// โลโก้ร้าน: มีรูป = แสดงรูปแทนไอคอนถุง (ชื่อร้านยังอยู่ข้าง ๆ)
+var BAG = $('.logo-mark').innerHTML;
+function setLogo(url) {
+  var m = $('.logo-mark');
+  if (m.dataset.u === url) return;
+  m.dataset.u = url;
+  m.classList.toggle('img', !!url);
+  m.innerHTML = url ? '<img src="' + esc(url) + '" alt="">' : BAG;
+  var im = m.querySelector('img'); if (im) im.onerror = function () { m.classList.remove('img'); m.innerHTML = BAG; };
 }
 function catName(id) { var c = S.cats.filter(function (x) { return String(x.id) === String(id); })[0]; return c ? c.name : ''; }
 function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
@@ -273,7 +304,8 @@ function drawShop() {
   var g = S.settings || {};
   main.innerHTML =
     '<section class="hero" aria-label="ร้าน Loh Too"><div style="position:relative;z-index:1"><p class="h2">ของมือสอง สภาพดี คัดมาให้แล้ว</p>' +
-    '<p class="sm" style="margin:4px 0 0;opacity:.95">สั่งซื้อ โอนผ่านพร้อมเพย์ แนบสลิป รับของได้เลย</p></div></section>' +
+    '<p class="sm" style="margin:4px 0 12px;opacity:.95">มีของอยากขาย? ลงขายฟรี ร้านหัก GP ' + (g.gpPct || 5) + '% เฉพาะชิ้นที่ขายได้</p>' +
+    '<button class="btn sec sm" id="toSell">' + ic('tag', 's18') + 'ลงขายสินค้าของคุณ</button></div></section>' +
     '<label class="search">' + ic('search', 's20') + '<input id="q" type="search" placeholder="ค้นหาสินค้า เช่น เสื้อ ลิปสติก รองเท้า" value="' + esc(S.q) + '" aria-label="ค้นหาสินค้า"><button type="button" class="x" id="qx" aria-label="ล้างคำค้น"' + (S.q ? '' : ' hidden') + '>' + ic('x', 's18') + '</button></label>' +
     '<div class="chips" id="chips" role="group" aria-label="หมวดสินค้า"></div>' +
     '<div class="tools"><span class="sm muted" id="cnt"></span><select class="sel" id="sort" aria-label="เรียงสินค้า">' +
@@ -282,6 +314,7 @@ function drawShop() {
     '<p class="foot">' + esc(g.shopName || 'Loh Too') + (g.contact ? ' · ติดต่อร้าน: ' + esc(g.contact) : '') + '<br><button type="button" id="toAdmin">สำหรับแอดมินร้าน</button></p>';
   $('#sort').value = S.sort;
   $('#toAdmin').onclick = function () { go('admin'); };
+  $('#toSell').onclick = function () { go('sell'); };
   var q = $('#q');
   q.oninput = function () { S.q = q.value; $('#qx').hidden = !q.value; drawGrid(); };
   $('#qx').onclick = function () { S.q = ''; q.value = ''; $('#qx').hidden = true; drawGrid(); q.focus(); };
@@ -302,7 +335,8 @@ function drawGrid() {
   $('#cnt').textContent = 'พบ ' + list.length + ' ชิ้น';
   if (!list.length) {
     $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1">' + ic('search') + '<p class="h3" style="color:var(--ink)">' +
-      (S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'ยังไม่มีสินค้าวางขาย') + '</p><p>' + (S.products.length ? 'ลองคำค้นอื่น หรือเลือก "ทั้งหมด"' : 'สินค้าใหม่กำลังจะมา แวะกลับมาดูอีกครั้งนะ') + '</p></div>';
+      (S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'ยังไม่มีสินค้าวางขาย') + '</p><p>' + (S.products.length ? 'ลองคำค้นอื่น หรือเลือก "ทั้งหมด"' : 'เป็นคนแรกที่ลงขายของมือสองกับเรา') + '</p>' + (S.products.length ? '' : '<button class="btn pri" id="emSell">' + ic('tag', 's20') + 'ลงขายสินค้า</button>') + '</div>';
+    var es = $('#emSell'); if (es) es.onclick = function () { go('sell'); };
     return;
   }
   $('#grid').innerHTML = list.map(function (p) {
@@ -706,12 +740,13 @@ function sellerHome() {
     d.newSales = 0;
     call('sellerSeen', S.seller).then(function () { S.sd.sales.forEach(function (x) { setTimeout(function () { x.isNew = false; }, 0); }); }).catch(function () {});
   }
+  drawNav();
   salePoll();
 }
 // แจ้งเตือนบนหน้าผู้ขาย: เช็คยอดขายใหม่ทุก 30 วินาที ระหว่างเปิดหน้านี้ไว้
 var pollT = null, pollN = -1;
 function salePoll() {
-  if (pollT || MODE !== 'seller') return;
+  if (pollT) return;
   pollN = S.sd ? S.sd.newSales : 0;
   pollT = setInterval(function () {
     if (!S.seller || !S.sd || document.hidden || S.view.v !== 'sell') return;
@@ -1135,7 +1170,13 @@ function aSet() {
   var d = S.ad, s = d.settings;
   var cour = (s.couriers || []).slice();
   var banks = d.banks.map(function (b) { return '<option' + (b === s.bankName ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('');
-  $('#atab').innerHTML = '<section class="card stack"><h2 class="h3">ร้านค้า</h2><div class="grid2">' +
+  $('#atab').innerHTML = '<section class="card stack"><h2 class="h3">ร้านค้า</h2>' +
+    '<div class="lgrow"><span class="lgprev' + (d.logoUrl ? ' img' : '') + '" id="lgPrev">' + (d.logoUrl ? '<img src="' + esc(d.logoUrl) + '" alt="โลโก้ร้าน">' : BAG) + '</span>' +
+    '<div class="stack" style="gap:6px"><span class="lb" style="font-weight:500;font-size:14px">โลโก้ร้าน (รูปภาพ)</span>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn out sm" for="lgFile">' + ic('image', 's18') + (d.logoUrl ? 'เปลี่ยนรูปโลโก้' : 'อัปโหลดรูปโลโก้') + '</label>' +
+    '<input type="file" id="lgFile" accept="image/png,image/jpeg,image/webp" hidden>' +
+    (d.logoUrl ? '<button class="btn ghost sm" id="lgDel">' + ic('trash', 's18') + 'ลบโลโก้</button>' : '') + '</div>' +
+    '<span class="hint">แสดงที่หัวเว็บคู่กับชื่อร้าน · รูปสี่เหลี่ยมจัตุรัสดูดีที่สุด · PNG พื้นใสได้</span></div></div><div class="grid2">' +
     '<label class="fld"><span class="lb">ชื่อร้าน</span><input class="in" id="sn" value="' + esc(s.shopName) + '"></label>' +
     '<label class="fld"><span class="lb">ช่องทางติดต่อร้าน</span><input class="in" id="sct" value="' + esc(s.contact) + '" placeholder="เช่น โทร 081-xxx-xxxx · LINE @moreshop"><span class="hint">แสดงให้ลูกค้าและผู้ขายเห็น</span></label>' +
     '<label class="fld"><span class="lb">GP (%) สำหรับผู้สมัครใหม่</span><input class="in" id="sgp" inputmode="decimal" value="' + esc(s.gpPct) + '"><span class="hint">ผู้ขายที่สมัครแล้วใช้ GP เดิมตามที่ยอมรับไว้</span></label>' +
@@ -1169,6 +1210,27 @@ function aSet() {
     $$('[data-cx]').forEach(function (x) { x.onclick = function () { cour.splice(Number(x.dataset.cx), 1); drawCour(); }; });
   }
   drawCour();
+  function putLogo(b64, type, btn) {
+    var done = btn ? function () { setLoading(btn, false); } : function () {};
+    if (btn) setLoading(btn, true, b64 ? 'กำลังอัปโหลด…' : 'กำลังลบ…');
+    return call('adminLogo', S.admin, b64, type).then(function (r) {
+      done(); S.ad.logoUrl = r.logo; lsSet('ms_init', null); setLogo(r.logo); toast(r.logo ? 'ใช้โลโก้ใหม่แล้ว' : 'ลบโลโก้แล้ว'); aSet();
+    }).catch(function (e) { done(); if (!adminFail(e)) ask({ title: 'บันทึกโลโก้ไม่สำเร็จ', text: niceErr(e), cancel: false }); aSet(); });
+  }
+  $('#lgFile').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    if (!/^image\//.test(f.type)) return toast('กรุณาเลือกไฟล์รูปภาพ', false);
+    var png = f.type !== 'image/jpeg';
+    $('#lgPrev').innerHTML = '<span class="spin" aria-label="กำลังอัปโหลด"></span>';
+    $$('[for="lgFile"], #lgDel').forEach(function (x) { x.style.pointerEvents = 'none'; x.style.opacity = '.5'; });
+    this.value = '';
+    logoImg(f, png).then(function (u) { putLogo(u.split(',')[1], png ? 'image/png' : 'image/jpeg'); })
+      .catch(function (e) { toast(niceErr(e), false); aSet(); });
+  };
+  var ld = $('#lgDel');
+  if (ld) ld.onclick = function () {
+    ask({ title: 'ลบโลโก้ร้าน?', text: 'หัวเว็บจะกลับไปใช้ไอคอนถุงสีขาวแบบเดิม', ok: 'ลบโลโก้', cancel: 'ยกเลิก', tone: 'danger' }).then(function (y) { if (y) putLogo('', '', ld); });
+  };
   $('#addCour').onclick = function () { cour.push({ id: '', name: '', fee: '' }); drawCour(); var l = $$('[data-cn]'); l[l.length - 1].focus(); };
   $('#saveSet').onclick = function () {
     var btn = this;
@@ -1200,7 +1262,7 @@ function aSet() {
 }
 
 // ---------- เริ่มต้น ----------
-var start = MODE === 'seller' ? { v: 'sell', p: {} } : B.page === 'admin' ? { v: 'admin', p: {} } : B.o && B.t ? { v: 'order', p: { code: B.o, token: B.t } } : { v: 'shop', p: {} };
+var start = B.page === 'admin' ? { v: 'admin', p: {} } : B.page === 'sell' ? { v: 'sell', p: {} } : B.o && B.t ? { v: 'order', p: { code: B.o, token: B.t } } : { v: 'shop', p: {} };
 if (start.v === 'order') {
   var l0 = lsGet('ms_orders', []);
   if (!l0.some(function (o) { return o.code === B.o; })) { l0.unshift({ code: B.o, token: B.t, title: '', at: Date.now(), st: 'pending' }); lsSet('ms_orders', l0.slice(0, 30)); }
