@@ -255,3 +255,15 @@ textarea.in{min-height:88px;resize:vertical}
 @keyframes nsPop{0%{transform:scale(.96);opacity:0}100%{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.newsale{animation:none}}
 .lgprev .spin{width:26px;height:26px;border:3px solid var(--primary);border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
+.note{display:flex;gap:8px;align-items:flex-start;border-radius:var(--radius-md,10px);padding:10px 12px;font-size:14px;line-height:21px}
+.note.warn{background:var(--warning-soft);color:var(--ink)}.note.warn .ic{color:var(--warning);flex:none;margin-top:2px}
+.lstep{display:flex;gap:12px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--line)}
+.lstep.off{opacity:.5}
+.lno{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand-grad);color:#fff;display:grid;place-items:center;font:600 15px/1 var(--font-display)}
+.lbot{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--primary-soft,#fdecef);color:var(--primary)}
+.lrow{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px}.lrow>.ic{color:var(--primary);flex:none}
+.lurl{font-size:12px;word-break:break-all;background:var(--surface-2,#f6f2f2);padding:6px 8px;border-radius:8px;flex:1;min-width:0}
+.lsteps{margin:4px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:12px;font-size:15px;line-height:23px}.lsteps li .btn{margin-left:6px;vertical-align:middle}.lsteps .xs{display:block}
+.lcmd{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:6px;padding:10px 12px;border:2px dashed var(--secondary,#f5b400);border-radius:12px;background:var(--secondary-soft,#fff6d6)}.lcmd b{font:600 18px/26px var(--font-display);letter-spacing:.02em;white-space:nowrap}
+.lok .ic{color:var(--success,#15803d)!important}
+.spin.dk{display:inline-block;width:16px;height:16px;border:2px solid var(--primary);border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px}

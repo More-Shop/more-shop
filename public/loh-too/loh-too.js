@@ -1166,6 +1166,110 @@ function aCats() {
     };
   });
 }
+// ---------- แจ้งเตือน LINE: ผู้รับพิมพ์รหัสในแชทกับบอทเอง ----------
+function lineFail(btn, title) {
+  return function (e) { setLoading(btn, false); if (!adminFail(e)) ask({ title: title, text: niceErr(e), cancel: false }); };
+}
+function drawLine() {
+  var box = $('#lineSec'); if (!box) return;
+  var L = S.ad.line || {}, bot = L.bot || {}, hk = L.hook, list = L.list || [];
+  var ready = L.tokenSet && !bot.bad && list.length;
+  var hookHtml = '';
+  if (L.tokenSet && !bot.bad) {
+    if (!hk) hookHtml = '<div class="note warn">' + ic('alert', 's18') + '<span>ตรวจสถานะ Webhook ไม่ได้ · ใส่ลิงก์ด้านล่างใน LINE Developers › Messaging API › Webhook URL เอง</span></div>';
+    else if (!hk.ours) hookHtml = '<div class="note warn">' + ic('alert', 's18') + '<span>' + (hk.url ? 'บอทนี้ยังเชื่อมกับระบบอื่นอยู่ ถ้าตั้งเป็นของร้าน ระบบเดิมจะไม่ได้รับข้อความจากบอทนี้' : 'บอทยังไม่ได้เชื่อมกับร้าน — บอทจะยังไม่ตอบเมื่อพิมพ์รหัส') + '</span></div>' +
+      '<button class="btn pri" id="lHook">' + ic('link', 's18') + 'เชื่อมบอทกับร้านนี้</button>';
+    else if (!hk.active) hookHtml = '<div class="note warn">' + ic('alert', 's18') + '<span>เชื่อมลิงก์แล้ว แต่ยังปิด "Use webhook" อยู่ · เปิดได้ที่ LINE Developers › Messaging API › Use webhook แล้วกด "ตรวจอีกครั้ง"</span></div>';
+    else hookHtml = '<p class="sm" style="margin:0"><span class="badge b-ok">' + ic('check', 's18') + 'บอทเชื่อมกับร้านแล้ว</span></p>';
+  }
+  box.innerHTML = '<h2 class="h3 row">' + ic('send', 's20') + 'แจ้งเตือนการขายทาง LINE ' +
+    (ready ? '<span class="badge b-ok">' + ic('check', 's18') + 'พร้อมใช้งาน</span>' : '<span class="badge b-warn">' + ic('alert', 's18') + 'ยังตั้งค่าไม่ครบ</span>') + '</h2>' +
+    '<p class="sm muted" style="margin:0">เมื่อลูกค้าแนบสลิป บอทจะส่งรายละเอียดการขาย ยอดหลังหัก GP และบัญชีที่ต้องโอนให้ผู้ขาย</p>' +
+    // ขั้น 1
+    '<div class="lstep"><span class="lno">1</span><div class="stack" style="gap:8px;flex:1;min-width:0"><b>เชื่อมบอท LINE ของร้าน</b>' +
+    (L.tokenSet && !bot.bad ? '<div class="row" style="gap:10px">' + (bot.pic ? '<img class="lbot" src="' + esc(bot.pic) + '" alt="">' : '<span class="lbot">' + ic('send', 's20') + '</span>') +
+      '<div style="min-width:0"><b>' + esc(bot.name || 'บอท LINE') + '</b><br><span class="xs muted">' + esc(bot.basicId || '') + '</span></div></div>' : '') +
+    (bot.bad ? '<div class="note warn">' + ic('alert', 's18') + '<span>รหัสเชื่อมต่อที่บันทึกไว้ใช้ไม่ได้แล้ว กรุณาใส่ใหม่</span></div>' : '') +
+    '<label class="fld"><span class="lb">' + (L.tokenSet ? 'เปลี่ยนรหัสเชื่อมต่อ (ถ้าเปลี่ยนบอท)' : 'รหัสเชื่อมต่อ LINE (Channel access token)') + '</span><input class="in" id="ltk" type="password" autocomplete="off" placeholder="' + (L.tokenSet ? 'เว้นว่างไว้ถ้าใช้บอทเดิม' : 'คัดลอกจาก LINE Developers › Messaging API') + '"></label>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ' + (L.tokenSet ? 'out' : 'pri') + '" id="saveLine">บันทึกรหัสเชื่อมต่อ</button>' + (L.tokenSet ? '<button class="btn ghost" id="lRef">ตรวจอีกครั้ง</button>' : '') + '</div>' +
+    hookHtml +
+    (L.tokenSet ? '<details class="xs muted"><summary>ลิงก์ Webhook (ถ้าต้องตั้งเอง)</summary><div class="row" style="gap:6px;margin-top:6px"><code class="lurl">' + esc(L.webhook) + '</code><button class="iconbtn lt" id="lCopyHook" aria-label="คัดลอกลิงก์ Webhook">' + ic('copy', 's18') + '</button></div></details>' : '') +
+    '</div></div>' +
+    // ขั้น 2
+    '<div class="lstep' + (L.tokenSet && !bot.bad ? '' : ' off') + '"><span class="lno">2</span><div class="stack" style="gap:8px;flex:1;min-width:0"><b>ผู้รับแจ้งเตือน (' + list.length + '/5)</b>' +
+    (list.length ? '<div class="stack" style="gap:6px">' + list.map(function (u) {
+      return '<div class="lrow">' + ic(u.group ? 'list' : 'user', 's20') + '<div style="flex:1;min-width:0"><b>' + esc(u.name) + '</b><br><span class="xs muted">' + (u.group ? 'กลุ่ม LINE' : 'แชทส่วนตัว') + (u.at ? ' · ลงทะเบียน ' + esc(thDate(u.at, true)) : '') + '</span></div>' +
+        '<button class="iconbtn lt" data-lrm="' + esc(u.id) + '" aria-label="ลบ ' + esc(u.name) + '">' + ic('trash', 's18') + '</button></div>';
+    }).join('') + '</div>' : '<p class="sm muted" style="margin:0">ยังไม่มีผู้รับ — กดปุ่มด้านล่าง แล้วพิมพ์รหัสในแชทกับบอท</p>') +
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" id="lAdd"' + (L.tokenSet && !bot.bad && list.length < 5 ? '' : ' disabled') + '>' + ic('plus', 's18') + 'เพิ่มผู้รับแจ้งเตือน</button>' +
+    '<button class="btn out" id="testLine"' + (ready ? '' : ' disabled') + '>ส่งข้อความทดสอบ</button></div></div></div>';
+  var t;
+  $('#saveLine').onclick = function () {
+    var btn = this, v = $('#ltk').value.trim();
+    if (!v && !L.tokenSet) return markBad($('#ltk'), 'กรุณาวางรหัสเชื่อมต่อ');
+    if (!v) return markBad($('#ltk'), 'วางรหัสใหม่ก่อน หรือกด "ตรวจอีกครั้ง"');
+    setLoading(btn, true, 'กำลังตรวจสอบ…');
+    call('adminSaveLine', S.admin, v).then(function (r) { setLoading(btn, false); S.ad.line = r; toast('เชื่อมบอทแล้ว' + (r.bot && r.bot.name ? ' · ' + r.bot.name : '')); drawLine(); })
+      .catch(lineFail(btn, 'บันทึกไม่สำเร็จ'));
+  };
+  if ((t = $('#lRef'))) t.onclick = function () {
+    var btn = this; setLoading(btn, true, 'กำลังตรวจ…');
+    call('adminLineInfo', S.admin, true).then(function (r) { setLoading(btn, false); S.ad.line = r; drawLine(); }).catch(lineFail(btn, 'ตรวจไม่สำเร็จ'));
+  };
+  if ((t = $('#lCopyHook'))) t.onclick = function () { copyText(L.webhook); };
+  if ((t = $('#lHook'))) t.onclick = function () {
+    var btn = this;
+    (hk && hk.url ? ask({ title: 'เชื่อมบอทกับร้านนี้?', text: 'บอทนี้ตอนนี้ส่งข้อความไปที่ระบบอื่น ถ้าเปลี่ยน ระบบเดิมจะไม่ได้รับข้อความจากบอทอีก', ok: 'เปลี่ยนมาที่ร้านนี้', cancel: 'ยกเลิก', tone: 'danger' }) : Promise.resolve(true)).then(function (y) {
+      if (!y) return;
+      setLoading(btn, true, 'กำลังเชื่อม…');
+      call('adminLineHook', S.admin).then(function (r) { setLoading(btn, false); S.ad.line = r; toast('เชื่อมบอทกับร้านแล้ว'); drawLine(); }).catch(lineFail(btn, 'เชื่อมไม่สำเร็จ'));
+    });
+  };
+  $$('[data-lrm]').forEach(function (b) {
+    b.onclick = function () {
+      var u = list.filter(function (x) { return x.id === b.dataset.lrm; })[0] || {};
+      ask({ title: 'ลบผู้รับแจ้งเตือน?', text: (u.name || '') + ' จะไม่ได้รับแจ้งเตือนการขายอีก', ok: 'ลบ', cancel: 'ยกเลิก', tone: 'danger' }).then(function (y) {
+        if (!y) return;
+        call('adminLineRemove', S.admin, u.id).then(function (r) { S.ad.line = r; toast('ลบผู้รับแล้ว'); drawLine(); }).catch(lineFail(null, 'ลบไม่สำเร็จ'));
+      });
+    };
+  });
+  $('#lAdd').onclick = function () { var btn = this; setLoading(btn, true, 'กำลังขอรหัส…'); call('adminLineCode', S.admin).then(function (r) { setLoading(btn, false); lineCodeDlg(r); }).catch(lineFail(btn, 'ขอรหัสไม่สำเร็จ')); };
+  $('#testLine').onclick = function () {
+    var btn = this; setLoading(btn, true, 'กำลังส่ง…');
+    call('adminTestLine', S.admin).then(function () { setLoading(btn, false); toast('ส่งข้อความทดสอบแล้ว ตรวจใน LINE ได้เลย'); }).catch(lineFail(btn, 'ส่งไม่สำเร็จ'));
+  };
+}
+function lineCodeDlg(r) {
+  var cmd = 'รับแจ้งเตือน ' + r.code, bot = r.bot || {}, base = r.count, timer, poll, done = false;
+  var add = bot.basicId ? 'https://line.me/R/ti/p/' + encodeURIComponent(bot.basicId) : '';
+  var sh = sheet('<h2 class="h2" style="margin-bottom:6px">เพิ่มผู้รับแจ้งเตือน</h2><div id="lcBody">' +
+    '<ol class="lsteps"><li>' + (add ? 'เพิ่มบอท <b>' + esc(bot.name || '') + '</b> เป็นเพื่อนใน LINE <a class="btn out sm" href="' + esc(add) + '" target="_blank" rel="noopener">' + ic('user', 's18') + 'เพิ่มเพื่อน</a>' : 'เพิ่มบอทของร้านเป็นเพื่อนใน LINE') +
+    '<span class="xs muted">ถ้าจะให้แจ้งในกลุ่ม: เชิญบอทเข้ากลุ่มแทน</span></li>' +
+    '<li>พิมพ์ข้อความนี้ในแชทกับบอท<div class="lcmd"><b>' + esc(cmd) + '</b><button class="btn pri sm" id="lcCopy">' + ic('copy', 's18') + 'คัดลอก</button></div></li>' +
+    '<li>บอทจะตอบกลับว่า "ลงทะเบียนเรียบร้อยแล้ว"</li></ol>' +
+    '<p class="sm" id="lcWait" style="margin:10px 0 0"><span class="spin dk"></span> กำลังรอข้อความจาก LINE · รหัสหมดอายุใน <b id="lcLeft"></b></p></div>' +
+    '<div class="acts"><button class="btn out" id="lcClose">ปิด</button></div>', function () { clearInterval(timer); clearInterval(poll); });
+  $('#lcCopy', sh.el).onclick = function () { copyText(cmd); };
+  $('#lcClose', sh.el).onclick = function () { sh.close(); };
+  function tick() {
+    var s = Math.max(0, Math.round((r.exp - Date.now()) / 1000));
+    var l = $('#lcLeft', sh.el); if (l) l.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2) + ' นาที';
+    if (!s && !done) { clearInterval(timer); clearInterval(poll); $('#lcWait', sh.el).innerHTML = '<span class="badge b-warn">' + ic('alert', 's18') + 'รหัสหมดอายุแล้ว</span> ปิดหน้าต่างแล้วกด "เพิ่มผู้รับแจ้งเตือน" ใหม่'; }
+  }
+  tick(); timer = setInterval(tick, 1000);
+  poll = setInterval(function () {
+    if (document.hidden) return;
+    call('adminLineInfo', S.admin, false).then(function (x) {
+      if (done || x.list.length <= base) return;
+      done = true; clearInterval(timer); clearInterval(poll);
+      S.ad.line = x; drawLine();
+      var u = x.list[x.list.length - 1];
+      $('#lcBody', sh.el).innerHTML = '<div class="empty lok" style="padding:16px 0">' + ic('check') + '<p class="h3" style="color:var(--ink)">ลงทะเบียนสำเร็จ</p><p><b>' + esc(u.name) + '</b> จะได้รับแจ้งเตือนเมื่อขายสินค้าได้</p></div>';
+      $('#lcClose', sh.el).textContent = 'เสร็จแล้ว'; $('#lcClose', sh.el).className = 'btn pri';
+    }).catch(function () {});
+  }, 3000);
+}
 function aSet() {
   var d = S.ad, s = d.settings;
   var cour = (s.couriers || []).slice();
@@ -1190,12 +1294,7 @@ function aSet() {
     '<label class="fld"><span class="lb">นัดรับ (บาท)</span><input class="in" id="smf" inputmode="numeric" value="' + esc(s.meetFee) + '"></label></div>' +
     '<div><span class="lb" style="font-weight:500;font-size:14px">ขนส่งเอกชน</span><div id="cour"></div><button class="btn out sm" id="addCour" style="margin-top:8px">' + ic('plus', 's18') + 'เพิ่มขนส่ง</button><span class="hint">ยังไม่ใส่ = ลูกค้าเลือกได้แค่รับเอง / นัดรับ</span></div>' +
     '<button class="btn pri block" id="saveSet">บันทึกการตั้งค่าร้าน</button></section>' +
-    '<section class="card stack"><h2 class="h3 row">' + ic('send', 's20') + 'แจ้งเตือนการขายทาง LINE</h2>' +
-    '<p class="sm muted" style="margin:0">เมื่อลูกค้าแนบสลิป ระบบจะส่งข้อความบอกว่าขายอะไร วันเวลา ยอดหลังหัก GP และบัญชีที่ต้องโอนให้ผู้ขาย</p>' +
-    '<label class="fld"><span class="lb">Channel access token (LINE Messaging API)</span><input class="in" id="ltk" type="password" autocomplete="off" placeholder="' + (d.line.tokenSet ? 'ตั้งไว้แล้ว — เว้นว่างถ้าไม่เปลี่ยน' : 'วาง token จาก LINE Developers') + '"></label>' +
-    '<label class="fld"><span class="lb">User ID ผู้รับแจ้งเตือน</span><input class="in" id="luid" value="' + esc(d.line.userId) + '" placeholder="U1234… (หลายคนคั่นด้วย ,)"><span class="hint">ดูได้ที่ LINE Developers › Basic settings › Your user ID · ผู้รับต้องเพิ่มบอทเป็นเพื่อนก่อน</span></label>' +
-    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" id="saveLine">บันทึก LINE</button><button class="btn out" id="testLine"' + (d.line.tokenSet && d.line.userId ? '' : ' disabled') + '>ส่งข้อความทดสอบ</button>' +
-    '<span class="sm">' + (d.line.tokenSet && d.line.userId ? '<span class="badge b-ok">' + ic('check', 's18') + 'ตั้งค่าแล้ว</span>' : '<span class="badge b-warn">' + ic('alert', 's18') + 'ยังไม่ได้ตั้งค่า</span>') + '</span></div></section>' +
+    '<section class="card stack" id="lineSec"></section>' +
     '<section class="card stack"><h2 class="h3 row">' + ic('lock', 's20') + 'เปลี่ยนรหัสผ่านแอดมิน</h2><div class="grid2">' +
     '<label class="fld"><span class="lb">รหัสผ่านเดิม</span><input class="in" id="opw" type="password" autocomplete="current-password"></label>' +
     '<label class="fld"><span class="lb">รหัสผ่านใหม่</span><input class="in" id="npw" type="password" autocomplete="new-password"><span class="hint">อย่างน้อย 8 ตัว มีตัวอักษรและตัวเลข</span></label></div>' +
@@ -1241,17 +1340,7 @@ function aSet() {
       setLoading(btn, false); S.ad.settings = r; lsSet('ms_init', null); S.settings = null; toast('บันทึกการตั้งค่าร้านแล้ว'); aSet();
     }).catch(function (e) { setLoading(btn, false); if (!adminFail(e)) ask({ title: 'บันทึกไม่สำเร็จ', text: niceErr(e), cancel: false }); });
   };
-  $('#saveLine').onclick = function () {
-    var btn = this; setLoading(btn, true, 'กำลังตรวจสอบ…');
-    call('adminSaveLine', S.admin, $('#ltk').value, $('#luid').value).then(function (r) {
-      setLoading(btn, false); S.ad.line = r; toast('บันทึก LINE แล้ว' + (r.botName ? ' · บอท ' + r.botName : '')); aSet();
-    }).catch(function (e) { setLoading(btn, false); if (!adminFail(e)) ask({ title: 'บันทึก LINE ไม่สำเร็จ', text: niceErr(e), cancel: false }); });
-  };
-  $('#testLine').onclick = function () {
-    var btn = this; setLoading(btn, true, 'กำลังส่ง…');
-    call('adminTestLine', S.admin).then(function () { setLoading(btn, false); toast('ส่งข้อความทดสอบแล้ว ตรวจใน LINE ได้เลย'); })
-      .catch(function (e) { setLoading(btn, false); if (!adminFail(e)) ask({ title: 'ส่งไม่สำเร็จ', text: niceErr(e), cancel: false }); });
-  };
+  drawLine();
   $('#savePw').onclick = function () {
     var btn = this, a = $('#npw').value;
     if (a.length < 8 || !/\d/.test(a) || !/\D/.test(a)) return markBad($('#npw'), 'อย่างน้อย 8 ตัว มีตัวอักษรและตัวเลข');
