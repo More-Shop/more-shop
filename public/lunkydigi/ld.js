@@ -77,6 +77,24 @@ var P = {
 };
 function ic(n, cls) { return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>'; }
 
+// ปุ่มรูปตา ดู / ซ่อนรหัสผ่าน ใส่ให้ทุกช่อง password อัตโนมัติ
+function pwEyes(root) {
+  $$('input[type="password"]:not([data-eye])', root).forEach(function (inp) {
+    inp.setAttribute('data-eye', '1');
+    var w = document.createElement('span'); w.className = 'pwb';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'eye';
+    function set(show) {
+      inp.type = show ? 'text' : 'password';
+      b.innerHTML = ic(show ? 'eyeoff' : 'eye', 's20');
+      b.setAttribute('aria-label', show ? 'ซ่อนรหัส' : 'แสดงรหัส'); b.setAttribute('aria-pressed', show);
+    }
+    b.onclick = function () { var pos = inp.selectionStart; set(inp.type === 'password'); inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (e) {} };
+    set(false); w.appendChild(b);
+  });
+}
+new MutationObserver(function () { pwEyes(document); }).observe(document.body, { childList: true, subtree: true });
+
 function niceErr(e) {
   var m = String((e && e.message) || e || '');
   if (/NetworkError|Failed to fetch|network|timed out|ScriptError|We're sorry|ขออภัย, เซิร์ฟเวอร์/i.test(m) && !/[ก-๙]{6}/.test(m)) return 'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง';

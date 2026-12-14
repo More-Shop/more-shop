@@ -290,3 +290,10 @@ select.in{appearance:auto}
 .busy .bx b{color:var(--ink)}
 .nextbar{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));z-index:15;margin-top:18px}
 @media(min-width:768px){.nextbar{bottom:16px}}
+
+/* ปุ่มตา ดู / ซ่อนรหัสผ่าน */
+.pwb{position:relative;display:block}
+.pwb .in{padding-right:52px}
+.pwb .eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;background:none;border-radius:var(--radius-md);color:var(--ink-muted);cursor:pointer;display:grid;place-items:center}
+.pwb .eye:hover,.pwb .eye[aria-pressed="true"]{color:var(--primary-text)}
+.pwb .eye:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
