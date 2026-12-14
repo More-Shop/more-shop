@@ -159,6 +159,7 @@ select.in{appearance:auto}
 .cd{aspect-ratio:1/1;min-height:44px;border-radius:50%;border:0;background:none;font:500 15px/1 var(--font-display);cursor:pointer;display:grid;place-items:center;position:relative;color:var(--ink);min-width:0;padding:0}
 .cd.free{background:#ecf7ef;color:#14532d}
 .cd.full{background:#fde8e6;color:#9b1c13;text-decoration:line-through;cursor:not-allowed}
+.cd.part{background:#fff7e0;color:#7a4b00;box-shadow:inset 0 -3px 0 #f2b233}
 .cd.past{color:#a9b8c5;cursor:not-allowed}
 .cd.in{background:#bae6fd;color:#0c3d5e;border-radius:10px}
 .cd.st{background:var(--primary);color:#fff;border-radius:50%;box-shadow:0 3px 10px rgba(3,105,161,.35)}
