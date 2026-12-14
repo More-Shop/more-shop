@@ -329,9 +329,9 @@ function loadInit() {
 }
 function applyInit(d) {
   S.settings = d.settings; S.cams = d.cameras; S.today = d.today || fmtYmd(new Date(Date.now() + 7 * 3600000));
-  $('#shopName').textContent = d.settings.shopName || 'LuckyDigi';
+  $('#shopName').textContent = d.settings.shopName || 'LuckyDigi.jpg';
   $('#tagline').textContent = d.settings.tagline || 'เช่ากล้องดิจิตอลรายวัน';
-  document.title = (d.settings.shopName || 'LuckyDigi') + ' · ' + (d.settings.tagline || 'เช่ากล้องดิจิตอลรายวัน');
+  document.title = (d.settings.shopName || 'LuckyDigi.jpg') + ' · ' + (d.settings.tagline || 'เช่ากล้องดิจิตอลรายวัน');
   setLogo(d.settings.logo || '');
 }
 var CAMIC = $('.logo-mark').innerHTML;
