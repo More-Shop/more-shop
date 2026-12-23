@@ -6,6 +6,7 @@ import { computeTotals } from '@/lib/totals';
 import { fmt2 } from '@/lib/format';
 import { displayableImageUrl, parseDriveFolderId, uploadStoreFile } from '@/lib/upload';
 import type { Store } from '@/lib/types';
+import { DRIVE_UPLOAD_URL } from '@/lib/config';
 
 export interface StoreFormValues {
   name: string;
@@ -68,6 +69,8 @@ export default function StoreForm({ initial, onSubmit, submitLabel, savedStore, 
   const storeId = savedStore?.id;
   const [driveInput, setDriveInput] = useState(initial.drive_folder_id ? `https://drive.google.com/drive/folders/${initial.drive_folder_id}` : '');
   const [v, setV] = useState<StoreFormValues>(initial);
+  // The Drive upload script is set once for every store (VITE_DRIVE_UPLOAD_URL): hide its box unless this store already has its own.
+  const showScript = !DRIVE_UPLOAD_URL || Boolean(initial.drive_upload_url);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [pendingLogo, setPendingLogo] = useState<File | null>(null);
@@ -156,15 +159,17 @@ export default function StoreForm({ initial, onSubmit, submitLabel, savedStore, 
         </Field>
       </Section>
 
-      <Section title="ที่เก็บรูปภาพ (Google Drive)" desc="รูปเมนู โลโก้ และรูปใบเสร็จรายจ่ายของร้านนี้จะเก็บในโฟลเดอร์ Google Drive นี้ ไม่กินพื้นที่ฐานข้อมูล (ดู docs/GOOGLE_DRIVE.md)">
+      <Section title="ที่เก็บรูปภาพ (Google Drive)" desc="รูปเมนู โลโก้ และรูปใบเสร็จรายจ่ายของร้านนี้จะเก็บในโฟลเดอร์ Google Drive นี้ ไม่กินพื้นที่ฐานข้อมูล — เว้นว่างได้ ระบบจะเก็บรูปไว้ในระบบแทน">
         <Field label="ลิงก์โฟลเดอร์ Google Drive ของร้าน" className="sm:col-span-2"
           hint={driveInput && v.drive_folder_id ? `✓ รหัสโฟลเดอร์: ${v.drive_folder_id} — ระบบจะสร้างโฟลเดอร์ย่อย เมนู / โลโก้ / ใบเสร็จรายจ่าย ให้เอง` : 'เปิดโฟลเดอร์ใน Google Drive แล้วคัดลอกลิงก์จากแถบที่อยู่มาวาง เช่น https://drive.google.com/drive/folders/…'}>
           <input className="input" value={driveInput} placeholder="https://drive.google.com/drive/folders/…"
             onChange={(e) => { setDriveInput(e.target.value); set('drive_folder_id', parseDriveFolderId(e.target.value)); }} />
         </Field>
-        <Field label="ลิงก์ Apps Script (Web app)" className="sm:col-span-2" hint="ได้จากการ Deploy ไฟล์ apps-script/DriveUpload.gs — เว้นว่างได้ถ้าผู้ดูแลระบบตั้งค่าไว้ให้ทุกร้านแล้ว">
-          <input className="input" value={v.drive_upload_url} placeholder="https://script.google.com/macros/s/…/exec" onChange={(e) => set('drive_upload_url', e.target.value.trim())} />
-        </Field>
+        {showScript && (
+          <Field label="ลิงก์ Apps Script (Web app)" className="sm:col-span-2" hint="ได้จากการ Deploy ไฟล์ apps-script/DriveUpload.gs — เว้นว่างได้ถ้าผู้ดูแลระบบตั้งค่าไว้ให้ทุกร้านแล้ว">
+            <input className="input" value={v.drive_upload_url} placeholder="https://script.google.com/macros/s/…/exec" onChange={(e) => set('drive_upload_url', e.target.value.trim())} />
+          </Field>
+        )}
       </Section>
 
       <Section title="ข้อมูลภาษี" desc="ใช้พิมพ์บนใบเสร็จ/ใบกำกับภาษี และหัวรายงานยื่นสรรพากร"
