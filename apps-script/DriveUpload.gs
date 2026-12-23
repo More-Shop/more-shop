@@ -14,8 +14,8 @@
  */
 
 // Public values (same as the website's .env.production) — not secrets.
-var SUPABASE_URL = 'https://zhcbmsglavileyijmuxh.supabase.co';
-var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpoY2Jtc2dsYXZpbGV5aWptdXhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MTY3MDQsImV4cCI6MjExMDM5MjcwNH0.TFHf2Wb20c7drXZodIaDCmcIl0H1CvwmzS4csuFfQ_w';
+var SUPABASE_URL = 'https://qvjifowtlffyktqmryln.supabase.co';
+var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF2amlmb3d0bGZmeWt0cW1yeWxuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMTcxMTEsImV4cCI6MjExMzU5MzExMX0.zYgDvLfMXBcMg5P4hEcrs9sdFfcYhqCTj58BLYQh2yQ';
 
 var MAX_BYTES = 8 * 1024 * 1024;
 var SUBFOLDERS = { menu: 'เมนู', logo: 'โลโก้', receipts: 'ใบเสร็จรายจ่าย' };
