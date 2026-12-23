@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, ExternalLink, KeyRound, LayoutDashboard,
-  LogOut, MailCheck, Palette, ToggleLeft, Search, ShieldCheck, ShieldOff, Store as StoreIcon, UserPlus, Users, XCircle,
+  LogOut, MailCheck, MessageCircle, Palette, ToggleLeft, Search, ShieldCheck, ShieldOff, Store as StoreIcon, UserPlus, Users, XCircle,
 } from 'lucide-react';
 import { supabase, must } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -13,6 +13,7 @@ import { ROLE_LABEL } from '@/components/Layout';
 
 const DesignTab = lazy(() => import('./DesignTab'));
 const FeaturesTab = lazy(() => import('./FeaturesTab'));
+const LineTab = lazy(() => import('./LineTab'));
 
 /** Open a store's back office in the shop app (new tab), as the admin. */
 function openStore(storeId: string, path = '/') {
@@ -47,7 +48,7 @@ const STATUS: Record<Status, { label: string; cls: string }> = {
   suspended: { label: 'ระงับ', cls: 'bg-red-100 text-red-700' },
 };
 
-type Tab = 'overview' | 'users' | 'stores' | 'features' | 'design' | 'problems';
+type Tab = 'overview' | 'users' | 'stores' | 'features' | 'design' | 'line' | 'problems';
 
 export default function AdminConsole() {
   const { user } = useAuth();
@@ -60,6 +61,7 @@ export default function AdminConsole() {
     { k: 'stores', label: 'ร้านค้า', icon: StoreIcon },
     { k: 'features', label: 'ฟีเจอร์บัญชี/ภาษี', icon: ToggleLeft },
     { k: 'design', label: 'ตกแต่งหน้าร้าน', icon: Palette },
+    { k: 'line', label: 'แจ้งเตือน LINE', icon: MessageCircle },
     { k: 'problems', label: 'ปัญหาที่พบ', icon: AlertTriangle, badge: ov?.errors_open },
   ];
 
@@ -90,6 +92,7 @@ export default function AdminConsole() {
         {tab === 'stores' && <StoresTab />}
         {tab === 'features' && <Suspense fallback={<PageLoading />}><FeaturesTab /></Suspense>}
         {tab === 'design' && <Suspense fallback={<PageLoading />}><DesignTab /></Suspense>}
+        {tab === 'line' && <Suspense fallback={<PageLoading />}><LineTab /></Suspense>}
         {tab === 'problems' && <ProblemsTab onChanged={reloadOv} />}
       </main>
     </div>
