@@ -1,4 +1,5 @@
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, Navigate } from 'react-router-dom';
+import { useAccount } from '@/lib/account';
 import { ArrowLeft } from 'lucide-react';
 import { supabase, must } from '@/lib/supabase';
 import { useStore } from '@/lib/store';
@@ -13,12 +14,18 @@ export default function NewStore() {
   const { reload, selectStore } = useStore();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const account = useAccount();
+  const bill = account.billing;
+  // ค่าบริการคิดต่อร้าน: ร้านใหม่ต้องชำระก่อนสร้าง
+  if (!account.isAdmin && bill?.enabled && bill.state !== 'off' && !bill.can_create) return <Navigate to="/billing?store=new" replace />;
+  const credit = Boolean(bill?.enabled && bill.state !== 'off' && bill.credits > 0);
 
   return (
     <div className="mx-auto max-w-3xl p-4 sm:p-8">
       <Link to="/" className="btn-ghost -ml-3 mb-2"><ArrowLeft className="h-4 w-4" /> กลับ</Link>
       <h1 className="mb-1 text-2xl font-bold">เพิ่มร้านใหม่</h1>
       <p className="mb-6 text-sm text-slate-500">ข้อมูลแต่ละร้านแยกจากกันทั้งหมด (เมนู ออเดอร์ บัญชี พนักงาน) — คุณจะเป็นเจ้าของร้านนี้</p>
+      {credit && <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">✓ ชำระค่าบริการร้านใหม่แล้ว — วันใช้งานเริ่มนับตั้งแต่กด “สร้างร้าน”</div>}
       <StoreForm
         initial={{ ...emptyStoreForm, email: isLineEmail(user?.email) ? '' : user?.email ?? '' }}
         submitLabel="สร้างร้าน"
@@ -33,6 +40,7 @@ export default function NewStore() {
             }
           }
           await reload();
+          await account.reload();
           selectStore(store.id);
           toast.ok(`สร้างร้าน ${store.name} เรียบร้อย · รหัสร้าน ${store.slug}`);
           navigate('/');

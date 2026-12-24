@@ -7,10 +7,15 @@ import { APP_NAME } from '@/lib/config';
 import { applyBackground, applyTheme } from '@/lib/theme';
 import { ROLE_LABEL } from '@/components/Layout';
 import { useEffect } from 'react';
+import { billOf, useAccount } from '@/lib/account';
+import { isNativeApp } from '@/lib/native';
 
 export default function StorePicker() {
   const { user } = useAuth();
   const { memberships, selectStore } = useStore();
+  const { billing, isAdmin } = useAccount();
+  const billOn = Boolean(!isAdmin && billing?.enabled && billing.state !== 'off');
+  const canCreate = !billOn || Boolean(billing?.can_create);
   useEffect(() => { applyTheme(null); applyBackground(null); document.title = APP_NAME; }, []);
 
   return (
@@ -36,6 +41,13 @@ export default function StorePicker() {
             <div className="min-w-0 flex-1">
               <div className="truncate font-bold">{store.name}</div>
               <div className="text-sm text-slate-500">{ROLE_LABEL[role]} · /{store.slug}</div>
+              {(() => {
+                const b = billOf(billing, store.id);
+                if (!billOn || !b || b.state === 'ok') return null;
+                const t = b.state === 'blocked' ? (role === 'owner' ? '⛔ ปิดแล้ว · แตะเพื่อชำระค่าบริการ' : '⛔ ปิดแล้ว · รอเจ้าของร้านชำระ')
+                  : b.state === 'grace' ? '⚠ ถึงกำหนดชำระค่าบริการ' : `⏳ ค่าบริการครบ ${new Date(b.until).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}`;
+                return <div className={`mt-1 text-xs font-semibold ${b.state === 'soon' ? 'text-amber-700' : 'text-red-600'}`}>{t}</div>;
+              })()}
             </div>
             <ChevronRight className="h-5 w-5 text-slate-400" />
           </button>
@@ -47,7 +59,9 @@ export default function StorePicker() {
             <p className="text-sm">สร้างร้านใหม่ หรือให้เจ้าของร้านเพิ่มอีเมลของคุณเป็นพนักงาน</p>
           </div>
         )}
-        <Link to="/new-store" className="btn-primary w-full py-3"><Plus className="h-5 w-5" /> เพิ่มร้านใหม่</Link>
+        {canCreate
+          ? <Link to="/new-store" className="btn-primary w-full py-3"><Plus className="h-5 w-5" /> เพิ่มร้านใหม่{billOn && (billing?.credits ?? 0) > 0 ? ` (ชำระแล้ว ${billing!.credits} ร้าน)` : ''}</Link>
+          : <Link to="/billing?store=new" className="btn-primary w-full py-3"><Plus className="h-5 w-5" /> {isNativeApp ? 'เพิ่มร้านใหม่' : 'เพิ่มร้านใหม่ (ชำระค่าบริการก่อน)'}</Link>}
       </div>
     </div>
   );

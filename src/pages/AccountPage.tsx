@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, CreditCard, FileText, LogOut, Trash2, UserRound } from 'lucide-react';
 import { callFunction, supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { useAccount } from '@/lib/account';
+import { ownedBills, useAccount } from '@/lib/account';
 import { useStore } from '@/lib/store';
 import { APP_NAME, publicBaseUrl } from '@/lib/config';
 import { isNativeApp } from '@/lib/native';
@@ -22,7 +22,7 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const owned = memberships.filter((m) => m.role === 'owner').map((m) => m.store.name);
   const name = (user?.user_metadata?.full_name as string | undefined) || '';
-  const payer = Boolean(account.billing?.enabled && account.billing.state !== 'off' && !account.billing.staff_only);
+  const payer = Boolean(account.billing?.enabled && account.billing.state !== 'off' && (ownedBills(account.billing).length > 0 || !memberships.some((m) => m.role !== 'owner')));
 
   async function remove() {
     setBusy(true);
@@ -89,7 +89,7 @@ export default function AccountPage() {
           <p>สิ่งที่จะถูกลบ:</p>
           <ul className="list-disc space-y-1 pl-5">
             <li>บัญชีผู้ใช้ ข้อมูลส่วนตัว และการเชื่อม LINE</li>
-            <li>ประวัติการชำระค่าบริการ{account.billing?.auto ? ' และยกเลิกการตัดบัตรอัตโนมัติ' : ''}</li>
+            <li>ประวัติการชำระค่าบริการ{ownedBills(account.billing).some((s) => s.auto) ? ' และยกเลิกการตัดบัตรอัตโนมัติ' : ''}</li>
             <li>สิทธิ์พนักงานในร้านต่าง ๆ</li>
             {owned.length > 0 && <li><b className="text-red-700">ร้านที่คุณเป็นเจ้าของคนเดียว พร้อมข้อมูลทั้งหมด</b> (เมนู ออเดอร์ บัญชี รายงาน รูปภาพ): {owned.join(', ')}</li>}
           </ul>

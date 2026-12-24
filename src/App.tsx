@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { StoreProvider, useStore } from '@/lib/store';
-import { AccountProvider, useAccount } from '@/lib/account';
+import { AccountProvider, billOf, useAccount } from '@/lib/account';
 import type { FeatureKey } from '@/lib/features';
 import AccountWaiting from '@/pages/AccountWaiting';
 import Billing from '@/pages/Billing';
@@ -41,7 +41,7 @@ function RequireRole({ roles, feature: f, children }: { roles: ('owner' | 'manag
 function StaffArea() {
   const { session, loading } = useAuth();
   const account = useAccount();
-  const { store, loading: storesLoading } = useStore();
+  const { store, memberships, loading: storesLoading } = useStore();
   const { pathname } = useLocation();
   if (loading || (session && (account.loading || storesLoading))) return <PageLoading />;
   if (!session) return <Login />;
@@ -49,9 +49,11 @@ function StaffArea() {
   if (pathname === '/account') return <AccountPage />;
   const bill = account.billing;
   if (!account.isAdmin && account.status !== 'suspended' && bill?.enabled && bill.state !== 'off') {
-    // ค่าบริการ: เจ้าของที่ยังไม่ชำระ / สมัครใหม่ → หน้าชำระเงิน; พนักงานของร้านที่ค้างชำระ → แจ้งให้บอกเจ้าของ
-    const needPay = bill.staff_only ? !bill.store_ok : (bill.state === 'blocked' || account.status === 'pending');
-    if (needPay) return <Billing full />;
+    // ค่าบริการคิดต่อร้าน: ร้านที่เปิดอยู่ค้างชำระ → หน้าชำระของร้านนั้น (พนักงาน: แจ้งให้บอกเจ้าของ)
+    // ยังไม่มีร้านและยังไม่ได้จ่ายค่าร้านใหม่ → หน้าชำระ "เปิดร้านใหม่" ก่อนสร้างร้าน
+    const sb = store ? billOf(bill, store.id) : null;
+    if (sb?.state === 'blocked') return <Billing full store={store!.id} />;
+    if (!store && memberships.length === 0 && !bill.can_create) return <Billing full store="new" />;
   }
   if (!account.isAdmin && account.status !== 'approved') return <AccountWaiting />;
   if (!store) {
@@ -59,6 +61,7 @@ function StaffArea() {
       <Routes>
         <Route path="/new-store" element={<NewStore />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/billing" element={<div className="p-4 sm:p-8"><Billing /></div>} />
         <Route path="*" element={<StorePicker />} />
       </Routes>
     );

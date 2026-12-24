@@ -3,18 +3,30 @@ import { supabase } from './supabase';
 import { useAuth } from './auth';
 
 export type AccountStatus = 'pending' | 'approved' | 'suspended';
+/** ค่าบริการคิดต่อร้าน: แต่ละร้านมีวันใช้งานของตัวเอง */
+export type StoreBillState = 'ok' | 'soon' | 'grace' | 'blocked';
+export interface StoreBilling {
+  id: string; name: string; slug: string; role: string;
+  until: string; grace_until: string; state: StoreBillState;
+  paid: boolean; free: boolean; months: number | null;
+  auto: boolean; auto_status: string | null;
+  promo: { name?: string; price?: number; months?: number; until?: string } | null;
+  created_at: string;
+}
 export interface BillingState {
   enabled: boolean;
-  state: 'off' | 'ok' | 'soon' | 'grace' | 'blocked';
-  until?: string;
-  grace_until?: string;
-  paid?: boolean;
-  months?: number | null;
-  auto?: boolean;
-  auto_status?: string | null;
-  staff_only?: boolean;
-  store_ok?: boolean;
+  state: 'off' | 'on';
+  stores: StoreBilling[];
+  /** จ่ายค่าร้านใหม่ไว้แล้ว ยังไม่ได้สร้างร้าน */
+  credits: number;
+  /** สร้างร้านใหม่ได้เลย (มีเครดิต หรืออยู่ในช่วงใช้ฟรีของบัญชีเดิม) */
+  can_create: boolean;
+  free_open?: boolean;
 }
+/** ร้านที่ต้องจ่าย (เจ้าของ) */
+export const ownedBills = (b: BillingState | null | undefined) => (b?.enabled && b.state !== 'off' ? (b.stores ?? []).filter((s) => s.role === 'owner') : []);
+export const billOf = (b: BillingState | null | undefined, storeId: string | null | undefined) =>
+  (b?.enabled && b.state !== 'off' && storeId ? (b.stores ?? []).find((s) => s.id === storeId) ?? null : null);
 interface AccountState {
   status: AccountStatus | null;
   isAdmin: boolean;

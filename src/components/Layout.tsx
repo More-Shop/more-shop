@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { useAccount } from '@/lib/account';
+import { billOf, ownedBills, useAccount } from '@/lib/account';
 import { useCurrentStore } from '@/lib/store';
 import { APP_NAME } from '@/lib/config';
 import type { Role } from '@/lib/types';
@@ -35,8 +35,13 @@ export const ROLE_LABEL: Record<Role, string> = { owner: 'เจ้าของ'
 export default function Layout() {
   const { user } = useAuth();
   const { billing } = useAccount();
-  const payer = Boolean(billing?.enabled && billing.state !== 'off' && !billing.staff_only);
   const { store, role, memberships, selectStore, adminView, feature } = useCurrentStore();
+  // ค่าบริการคิดต่อร้าน: แถบเตือนของร้านที่เปิดอยู่ (เฉพาะเจ้าของร้าน)
+  const sb = billOf(billing, store.id);
+  const mine = sb?.role === 'owner' ? sb : null;
+  const payer = ownedBills(billing).length > 0 || Boolean(billing?.enabled && billing.state !== 'off' && role === 'owner');
+  const anyDue = ownedBills(billing).some((s) => s.state === 'soon' || s.state === 'grace');
+  const billLink = `/billing${store.id ? `?store=${store.id}` : ''}`;
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const pending = usePendingCount(store.id);
@@ -75,12 +80,12 @@ export default function Layout() {
           </NavLink>
         ))}
         {payer && (
-          <NavLink to="/billing" onClick={() => setOpen(false)}
+          <NavLink to={billLink} onClick={() => setOpen(false)}
             className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
               isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100'}`}>
             <CreditCard className="h-5 w-5" />
             <span className="flex-1">{isNativeApp ? 'สถานะบัญชี' : 'ค่าบริการ'}</span>
-            {(billing!.state === 'soon' || billing!.state === 'grace') && <span className="badge bg-red-500 text-white">ถึงกำหนด</span>}
+            {anyDue && <span className="badge bg-red-500 text-white">ถึงกำหนด</span>}
           </NavLink>
         )}
       </nav>
@@ -125,13 +130,13 @@ export default function Layout() {
             <button className="rounded-lg bg-white/15 px-3 py-1 font-semibold hover:bg-white/25" onClick={() => { selectStore(null); window.location.href = './admin.html'; }}>กลับหน้าผู้ดูแล</button>
           </div>
         )}
-        {payer && (billing!.state === 'soon' || billing!.state === 'grace') && (
-          <div role="alert" className={`flex flex-wrap items-center gap-2 px-4 py-2 text-sm ${billing!.state === 'grace' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
+        {mine && (mine.state === 'soon' || mine.state === 'grace') && (
+          <div role="alert" className={`flex flex-wrap items-center gap-2 px-4 py-2 text-sm ${mine.state === 'grace' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
             <CreditCard className="h-4 w-4 shrink-0" />
-            <span className="flex-1">{billing!.state === 'grace'
-              ? (isNativeApp ? `ครบกำหนดการใช้งานแล้ว — ใช้งานได้ถึง ${thaiDateTime(billing!.grace_until)}` : `ถึงกำหนดชำระค่าบริการแล้ว — ใช้งานได้ถึง ${thaiDateTime(billing!.grace_until)} ถ้ายังไม่ชำระ ระบบจะปิดการใช้งาน`)
-              : (isNativeApp ? `ใช้งานได้ถึงวันที่ ${thaiDate(billing!.until, 'long')}` : `ค่าบริการจะครบกำหนดวันที่ ${thaiDate(billing!.until, 'long')}`)}</span>
-            <NavLink to="/billing" className={`rounded-lg px-3 py-1 font-semibold ${billing!.state === 'grace' ? 'bg-white text-red-700' : 'bg-amber-600 text-white'}`}>{isNativeApp ? 'ดูรายละเอียด' : 'ชำระค่าบริการ'}</NavLink>
+            <span className="flex-1">{mine.state === 'grace'
+              ? (isNativeApp ? `ร้านนี้ครบกำหนดการใช้งานแล้ว — ใช้งานได้ถึง ${thaiDateTime(mine.grace_until)}` : `ค่าบริการร้านนี้ถึงกำหนดแล้ว — ใช้งานได้ถึง ${thaiDateTime(mine.grace_until)} ถ้ายังไม่ชำระ ระบบจะปิดร้านนี้`)
+              : (isNativeApp ? `ร้านนี้ใช้งานได้ถึงวันที่ ${thaiDate(mine.until, 'long')}` : `ค่าบริการร้านนี้ครบกำหนดวันที่ ${thaiDate(mine.until, 'long')}`)}</span>
+            <NavLink to={billLink} className={`rounded-lg px-3 py-1 font-semibold ${mine.state === 'grace' ? 'bg-white text-red-700' : 'bg-amber-600 text-white'}`}>{isNativeApp ? 'ดูรายละเอียด' : 'ชำระค่าบริการ'}</NavLink>
           </div>
         )}
         <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"><Outlet /></main>

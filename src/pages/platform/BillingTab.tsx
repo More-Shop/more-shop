@@ -15,31 +15,36 @@ interface Cfg {
 interface StripeInfo { connected: boolean; account?: string; email?: string; live?: boolean; at?: string }
 interface UserRow {
   user_id: string; email: string; full_name: string | null; business_name: string | null; phone: string | null;
-  status: string; created_at: string; paid_until: string | null; until: string | null; months: number | null;
-  auto: boolean; staff_only: boolean; stores: number; grace_until?: string | null;
+  status: string; created_at: string; stores: number; staff_only: boolean; credits: number; free_open: boolean;
+}
+/** ค่าบริการคิดต่อร้าน: 1 แถว = 1 ร้าน */
+interface StoreRow {
+  store_id: string; name: string; slug: string; created_at: string; owner_id: string | null; owner_email: string | null;
+  owner_name: string | null; owner_phone: string | null; paid_until: string | null; free_until: string | null;
+  until: string | null; grace_until: string | null; months: number | null; auto: boolean;
   promo: { id: string; name: string; price: number; months: number; start?: string; until?: string } | null;
 }
 interface Pay {
   id: string; user_id: string; method: 'card' | 'auto' | 'qr' | 'admin'; months: number; amount: number; fee: number;
   status: string; slip_path: string | null; period_to: string | null; created_at: string; paid_at: string | null; note: string | null;
+  store_id: string | null; store_name: string | null;
 }
-interface View { cfg: Cfg; stripe: StripeInfo; users: UserRow[]; payments: Pay[] }
+interface View { cfg: Cfg; stripe: StripeInfo; users: UserRow[]; stores: StoreRow[]; payments: Pay[] }
 
 const call = <T,>(action: string, extra: Record<string, unknown> = {}) => callFunction<T>('billing', { action, ...extra });
 const emptyPromo = (): Promo => ({ id: '', name: '', from: '', to: '', price: 0, months: 3 });
 const dayISO = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 
-function stateOf(u: UserRow, cfg: Cfg) {
+function stateOf(u: StoreRow, cfg: Cfg) {
   if (!cfg.enabled) return { k: 'off', label: '—', cls: 'bg-slate-100 text-slate-500' };
-  if (u.staff_only) return { k: 'staff', label: 'พนักงาน (ไม่ต้องจ่าย)', cls: 'bg-slate-100 text-slate-600' };
   const until = u.until ? Date.parse(u.until) : 0;
   const grace = u.grace_until ? Date.parse(u.grace_until) : until + cfg.graceDays * 86400_000;
   const now = Date.now();
-  if (now >= grace && !u.paid_until && grace === until) return { k: 'blocked', label: '⏳ สมัครใหม่ · รอชำระครั้งแรก', cls: 'bg-amber-100 text-amber-700' };
+  if (now >= grace && !u.paid_until && !u.free_until && grace === until) return { k: 'blocked', label: '⏳ รอชำระครั้งแรก', cls: 'bg-amber-100 text-amber-700' };
   if (now >= grace) return { k: 'blocked', label: '✕ ปิดแล้ว (ค้างชำระ)', cls: 'bg-red-100 text-red-700' };
   if (now >= until) return { k: 'grace', label: '⚠ ถึงกำหนดชำระ', cls: 'bg-red-100 text-red-700' };
   if (now >= until - cfg.remindDays * 86400_000) return { k: 'soon', label: '⏳ ใกล้ครบกำหนด', cls: 'bg-amber-100 text-amber-700' };
-  return { k: 'ok', label: '✓ ชำระแล้ว', cls: 'bg-green-100 text-green-700' };
+  return { k: 'ok', label: u.paid_until ? '✓ ชำระแล้ว' : '✓ ใช้ฟรี', cls: 'bg-green-100 text-green-700' };
 }
 
 /** ผู้ดูแล: ตั้งราคา / ค่าธรรมเนียม / พร้อมเพย์ / Stripe และดูการชำระของทุกบัญชี */
@@ -50,8 +55,8 @@ export default function BillingTab() {
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [flt, setFlt] = useState<'all' | 'due' | 'ok' | 'staff'>('all');
-  const [untilFor, setUntilFor] = useState<UserRow | null>(null);
+  const [flt, setFlt] = useState<'all' | 'due' | 'ok'>('all');
+  const [untilFor, setUntilFor] = useState<StoreRow | null>(null);
   const [untilVal, setUntilVal] = useState('');
   const [untilNote, setUntilNote] = useState('');
   const [rejectFor, setRejectFor] = useState<Pay | null>(null);
@@ -91,9 +96,9 @@ export default function BillingTab() {
   });
   const setUntil = () => run('until', async () => {
     if (!untilFor || !untilVal) return;
-    await call('admin_set_until', { user_id: untilFor.user_id, until: `${untilVal}T23:59:59+07:00`, note: untilNote });
+    await call('admin_set_until', { store_id: untilFor.store_id, until: `${untilVal}T23:59:59+07:00`, note: untilNote });
     setUntilFor(null); await reload();
-    toast.ok(`กำหนดให้ ${untilFor.full_name || untilFor.email} ใช้ได้ถึง ${thaiDate(untilVal, 'long')} แล้ว`);
+    toast.ok(`กำหนดให้ ${untilFor.name} ใช้ได้ถึง ${thaiDate(untilVal, 'long')} แล้ว`);
   });
   const reject = () => run('reject', async () => {
     if (!rejectFor || !rejectNote.trim()) return;
@@ -140,18 +145,20 @@ export default function BillingTab() {
   if (loading && !data) return <PageLoading />;
   if (!data || !cfg) return <ErrorBox error={error ?? 'โหลดไม่ได้'} />;
 
-  const users = data.users.filter((u) => {
+  const t = q.trim().toLowerCase();
+  const stores = (data.stores ?? []).filter((u) => {
     const st = stateOf(u, cfg).k;
     if (flt === 'due' && !['blocked', 'grace', 'soon'].includes(st)) return false;
     if (flt === 'ok' && st !== 'ok') return false;
-    if (flt === 'staff' && st !== 'staff') return false;
-    const t = q.trim().toLowerCase();
-    return !t || [u.email, u.full_name, u.business_name, u.phone].some((x) => (x ?? '').toLowerCase().includes(t));
+    return !t || [u.name, u.slug, u.owner_email, u.owner_name, u.owner_phone].some((x) => (x ?? '').toLowerCase().includes(t));
   });
+  // บัญชีที่ยังไม่มีร้านของตัวเอง (สมัครแล้ว / จ่ายค่าร้านใหม่แล้วแต่ยังไม่สร้าง)
+  const noStore = data.users.filter((u) => u.stores === 0 && !u.staff_only)
+    .filter((u) => !t || [u.email, u.full_name, u.business_name, u.phone].some((x) => (x ?? '').toLowerCase().includes(t)));
   const paid = data.payments.filter((p) => p.status === 'paid' && p.method !== 'admin');
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
   const thisMonth = paid.filter((p) => Date.parse(p.paid_at ?? p.created_at) >= monthStart.getTime()).reduce((s, p) => s + Number(p.amount), 0);
-  const dueCount = data.users.filter((u) => ['blocked', 'grace'].includes(stateOf(u, cfg).k)).length;
+  const dueCount = (data.stores ?? []).filter((u) => ['blocked', 'grace'].includes(stateOf(u, cfg).k)).length;
 
   return (
     <div className="space-y-5">
@@ -189,18 +196,18 @@ export default function BillingTab() {
             <h3 className="flex-1 font-bold">โปรโมชันสมัครใหม่ (แพ็กเกจรายเดือน)</h3>
             <button className="btn-secondary" onClick={() => setPromoEdit(emptyPromo())}><Plus className="h-4 w-4" /> เพิ่มโปรโมชัน</button>
           </div>
-          <p className="mt-1 text-xs text-slate-500">คนที่สมัครในช่วงวันที่กำหนด จ่ายรายเดือนราคาโปรตามจำนวนเดือน นับจากวันที่จ่ายครั้งแรก แล้วเป็นราคาปกติ · แก้หรือลบโปรภายหลัง ไม่กระทบคนที่เริ่มใช้โปรไปแล้ว · กดบันทึกในหน้าต่างโปรแล้วใช้ได้ทันที</p>
+          <p className="mt-1 text-xs text-slate-500">ร้านที่เปิดในช่วงวันที่กำหนด (ทุกร้าน) จ่ายรายเดือนราคาโปรตามจำนวนเดือน นับจากวันที่เปิดร้าน แล้วเป็นราคาปกติ · แก้หรือลบโปรภายหลัง ไม่กระทบคนที่เริ่มใช้โปรไปแล้ว · กดบันทึกในหน้าต่างโปรแล้วใช้ได้ทันที</p>
           {!promos.length && <p className="mt-3 text-sm text-slate-500">ยังไม่มีโปรโมชัน</p>}
           <div className="mt-3 space-y-2">
             {promos.map((p) => {
-              const got = data.users.filter((u) => u.promo?.id === p.id).length;
+              const got = (data.stores ?? []).filter((u) => u.promo?.id === p.id).length;
               const st = p.to < today ? ['หมดช่วงสมัครแล้ว', 'bg-slate-100 text-slate-500'] : p.from > today ? ['ยังไม่เริ่ม', 'bg-blue-100 text-blue-700'] : ['● กำลังใช้อยู่', 'bg-green-100 text-green-700'];
               return (
                 <div key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold">{p.name} <span className={`badge ml-1 ${st[1]}`}>{st[0]}</span></div>
                     <div className="text-slate-600">สมัคร {thaiDate(p.from)} – {thaiDate(p.to)} → <b>{baht(p.price)} / เดือน</b> นาน {p.months} เดือน แล้วเป็น {baht(cfg.plans['1'])}</div>
-                    <div className="text-xs text-slate-500">เริ่มใช้โปรแล้ว {got} บัญชี</div>
+                    <div className="text-xs text-slate-500">เริ่มใช้โปรแล้ว {got} ร้าน</div>
                   </div>
                   <button className="btn-ghost border border-slate-200" onClick={() => setPromoEdit({ ...p })}><Pencil className="h-4 w-4" /> แก้ไข</button>
                   <button className="btn-ghost border border-slate-200 text-red-600" aria-label={`ลบ ${p.name}`} onClick={() => setPromoDel(p)}><Trash2 className="h-4 w-4" /></button>
@@ -296,40 +303,55 @@ export default function BillingTab() {
       </section>
 
       <section className="card p-5">
-        <h2 className="text-lg font-bold">3. บัญชีผู้สมัคร</h2>
+        <h2 className="text-lg font-bold">3. ร้านค้า (คิดค่าบริการรายร้าน)</h2>
         <div className="mt-3 flex flex-wrap gap-2">
           <div className="relative min-w-[200px] flex-1">
             <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-            <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อ / อีเมล / ร้าน / เบอร์" />
+            <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อร้าน / เจ้าของ / อีเมล / เบอร์" />
           </div>
-          {([['all', 'ทั้งหมด'], ['due', 'ถึงกำหนด / ค้าง'], ['ok', 'ชำระแล้ว'], ['staff', 'พนักงาน']] as const).map(([k, t]) => (
-            <button key={k} onClick={() => setFlt(k)} className={`min-h-[40px] rounded-full border px-3 text-sm font-semibold ${flt === k ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 text-slate-600'}`}>{t}</button>
+          {([['all', 'ทั้งหมด'], ['due', 'ถึงกำหนด / ค้าง'], ['ok', 'ใช้งานได้']] as const).map(([k, tt]) => (
+            <button key={k} onClick={() => setFlt(k)} className={`min-h-[40px] rounded-full border px-3 text-sm font-semibold ${flt === k ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 text-slate-600'}`}>{tt}</button>
           ))}
         </div>
         <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-100">
-          {!users.length && <p className="p-4 text-sm text-slate-400">ไม่พบบัญชีตามที่เลือก</p>}
-          {users.map((u) => {
+          {!stores.length && <p className="p-4 text-sm text-slate-400">ไม่พบร้านตามที่เลือก</p>}
+          {stores.map((u) => {
             const st = stateOf(u, cfg);
             return (
-              <div key={u.user_id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+              <div key={u.store_id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{u.full_name || u.email}{u.business_name && <span className="font-normal text-slate-500"> · {u.business_name}</span>}</div>
-                  <div className="truncate text-xs text-slate-500">{u.email}{u.phone ? ` · ${u.phone}` : ''} · ร้าน {u.stores}</div>
+                  <div className="font-semibold">{u.name} <span className="font-normal text-slate-400">/{u.slug}</span></div>
+                  <div className="truncate text-xs text-slate-500">เจ้าของ {u.owner_name || u.owner_email || '-'}{u.owner_phone ? ` · ${u.owner_phone}` : ''}{u.owner_email && u.owner_name ? ` · ${u.owner_email}` : ''}</div>
                   {u.promo && <div className="text-xs text-brand-700">🎉 {u.promo.name} {baht(u.promo.price)} / เดือน{u.promo.until ? ` ถึง ${thaiDate(u.promo.until)}` : ''}</div>}
-                  {!u.staff_only && <div className="text-xs text-slate-500">ใช้ได้ถึง {u.until ? thaiDate(u.until, 'long') : '-'}{u.auto ? ' · ตัดบัตรอัตโนมัติ' : ''}</div>}
+                  <div className="text-xs text-slate-500">{u.paid_until ? 'ใช้ได้ถึง' : u.free_until ? 'ใช้ฟรีถึง' : 'ครบกำหนด'} {u.until ? thaiDate(u.until, 'long') : '-'}{u.auto ? ' · ตัดบัตรอัตโนมัติ' : ''}</div>
                 </div>
                 <span className={`badge ${st.cls}`}>{st.label}</span>
-                {!u.staff_only && (
-                  <button className="btn-ghost border border-slate-200" onClick={() => {
-                    setUntilFor(u); setUntilNote('');
-                    const base = u.until && Date.parse(u.until) > Date.now() ? new Date(u.until) : new Date();
-                    setUntilVal(dayISO(new Date(base.getTime() + 30 * 86400_000)));
-                  }}><CalendarClock className="h-4 w-4" /> กำหนดวันใช้งาน</button>
-                )}
+                <button className="btn-ghost border border-slate-200" onClick={() => {
+                  setUntilFor(u); setUntilNote('');
+                  const base = u.until && Date.parse(u.until) > Date.now() ? new Date(u.until) : new Date();
+                  setUntilVal(dayISO(new Date(base.getTime() + 30 * 86400_000)));
+                }}><CalendarClock className="h-4 w-4" /> กำหนดวันใช้งาน</button>
               </div>
             );
           })}
         </div>
+        {noStore.length > 0 && (
+          <>
+            <h3 className="mt-5 font-bold">บัญชีที่ยังไม่มีร้าน ({noStore.length})</h3>
+            <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-100">
+              {noStore.map((u) => (
+                <div key={u.user_id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{u.full_name || u.email}{u.business_name && <span className="font-normal text-slate-500"> · {u.business_name}</span>}</div>
+                    <div className="truncate text-xs text-slate-500">{u.email}{u.phone ? ` · ${u.phone}` : ''} · สมัคร {thaiDate(u.created_at)}</div>
+                  </div>
+                  <span className={`badge ${u.credits > 0 ? 'bg-green-100 text-green-700' : u.free_open ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                    {u.credits > 0 ? `✓ จ่ายแล้ว รอสร้างร้าน ${u.credits}` : u.free_open ? 'สร้างร้านฟรีได้ (ลูกค้าเดิม)' : '⏳ ยังไม่ได้ชำระ'}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </section>
 
       <section className="card p-5">
@@ -341,7 +363,8 @@ export default function BillingTab() {
             return (
               <div key={p.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{u?.full_name || u?.email || 'บัญชีที่ถูกลบ'}</div>
+                  <div className="font-semibold">{p.store_name ?? (p.store_id ? 'ร้านที่ถูกลบ' : 'ร้านใหม่ (รอสร้างร้าน)')}
+                    <span className="font-normal text-slate-500"> · {u?.full_name || u?.email || 'บัญชีที่ถูกลบ'}</span></div>
                   <div className="text-xs text-slate-500">{thaiDateTime(p.paid_at ?? p.created_at)} · {METHOD_LABEL[p.method]}
                     {p.months ? ` · ${PLAN_LABEL[String(p.months) as Plan] ?? `${p.months} เดือน`}` : ''}{p.period_to ? ` · ถึง ${thaiDate(p.period_to)}` : ''}</div>
                   {p.note && <div className="text-xs text-slate-500">{p.note}</div>}
@@ -363,7 +386,7 @@ export default function BillingTab() {
           <button className="btn-ghost" onClick={() => setUntilFor(null)}>ยกเลิก</button>
           <button className="btn-primary" disabled={!untilVal || busy === 'until'} onClick={setUntil}>{busy === 'until' ? <Spinner /> : <Save className="h-4 w-4" />} บันทึก</button>
         </>}>
-        <p className="mb-3 text-sm text-slate-600">{untilFor?.full_name || untilFor?.email} — ใช้เมื่อรับเงินช่องทางอื่น หรือให้ใช้ฟรี ไม่ต้องผ่านการชำระในระบบ</p>
+        <p className="mb-3 text-sm text-slate-600">{untilFor?.name} — ใช้เมื่อรับเงินช่องทางอื่น หรือให้ใช้ฟรี ไม่ต้องผ่านการชำระในระบบ</p>
         <Field label="ใช้งานได้ถึงวันที่"><input type="date" className="input" value={untilVal} onChange={(e) => setUntilVal(e.target.value)} /></Field>
         <Field label="หมายเหตุ (ไม่บังคับ)" className="mt-3"><input className="input" value={untilNote} placeholder="เช่น โอนเงินสดหน้าร้าน" onChange={(e) => setUntilNote(e.target.value)} /></Field>
       </Modal>
@@ -373,7 +396,7 @@ export default function BillingTab() {
           <button className="btn-ghost" onClick={() => setRejectFor(null)} autoFocus>ยกเลิก</button>
           <button className="btn-primary bg-red-600 hover:bg-red-700" disabled={!rejectNote.trim() || busy === 'reject'} onClick={reject}>{busy === 'reject' ? <Spinner /> : <XCircle className="h-4 w-4" />} ตีกลับรายการนี้</button>
         </>}>
-        <p className="mb-3 text-sm text-slate-600">วันใช้งาน {rejectFor?.months} เดือนที่ได้จากสลิปนี้จะถูกหักออก ถ้าเลยกำหนดแล้วระบบจะปิดการใช้งานของบัญชีนี้</p>
+        <p className="mb-3 text-sm text-slate-600">วันใช้งาน {rejectFor?.months} เดือนที่ได้จากสลิปนี้จะถูกหักออกจาก {rejectFor?.store_name ?? 'ร้านใหม่ (ยังสร้างร้านไม่ได้)'} ถ้าเลยกำหนดแล้วระบบจะปิดร้านนั้น</p>
         <Field label="เหตุผล (ลูกค้าเห็นข้อความนี้)"><input className="input" value={rejectNote} placeholder="เช่น ยอดเงินไม่ตรง / สลิปซ้ำ" onChange={(e) => setRejectNote(e.target.value)} /></Field>
       </Modal>
 
@@ -421,7 +444,7 @@ export default function BillingTab() {
           <button className="btn-ghost" onClick={() => setPromoDel(null)} autoFocus>ไม่ลบ</button>
           <button className="btn-primary bg-red-600 hover:bg-red-700" disabled={busy === 'promo'} onClick={() => savePromos(promos.filter((x) => x.id !== promoDel?.id), `ลบโปร “${promoDel?.name}” แล้ว`, () => setPromoDel(null))}>{busy === 'promo' ? <Spinner /> : null} ลบโปรโมชัน</button>
         </>}>
-        <p className="text-sm text-slate-600">“{promoDel?.name}” — คนที่เริ่มใช้โปรนี้ไปแล้วยังได้ราคาโปรจนครบ คนที่สมัครในช่วงนี้แต่ยังไม่ได้จ่ายครั้งแรกจะจ่ายราคาปกติ</p>
+        <p className="text-sm text-slate-600">“{promoDel?.name}” — ร้านที่เริ่มใช้โปรนี้ไปแล้วยังได้ราคาโปรจนครบ ร้านที่ยังไม่ได้จ่ายครั้งแรกจะจ่ายราคาปกติ</p>
       </Modal>
 
       <Modal open={unlinkOpen} onClose={() => setUnlinkOpen(false)} title="ยกเลิกการเชื่อม Stripe?"

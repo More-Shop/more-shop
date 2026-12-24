@@ -11,9 +11,10 @@ export async function loadLineApp(db: SupabaseClient): Promise<LineApp> {
 }
 
 /** Link that opens a page of the app: inside LINE through the LIFF, else the web address. */
-export function appLink(app: LineApp, go: 'billing' | 'home' = 'home') {
-  if (app.liffId) return `https://liff.line.me/${app.liffId}${go === 'billing' ? '?go=billing' : ''}`;
-  return `${APP_URL()}#/${go === 'billing' ? 'billing' : ''}`;
+export function appLink(app: LineApp, go: 'billing' | 'home' = 'home', store?: string | null) {
+  const q = go === 'billing' && store ? `&store=${encodeURIComponent(store)}` : '';
+  if (app.liffId) return `https://liff.line.me/${app.liffId}${go === 'billing' ? `?go=billing${q}` : ''}`;
+  return `${APP_URL()}#/${go === 'billing' ? `billing${store ? `?store=${encodeURIComponent(store)}` : ''}` : ''}`;
 }
 
 export interface LineIdentity { sub: string; name: string; picture: string | null; email: string | null }
@@ -63,8 +64,10 @@ const day = (iso: string | null | undefined) => iso
 const baht = (n: number) => `${n.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} บาท`;
 
 /** "Payment received" notice for the owner. */
-export const paidCard = (app: LineApp, plan: string, amount: number, until: string | null | undefined) =>
-  noticeCard(`ได้รับค่าบริการ ${baht(amount)} แล้ว ใช้งานได้ถึง ${day(until)}`, '✅ ได้รับค่าบริการแล้ว',
-    [`${plan} ${baht(amount)}`, `ใช้งานได้ถึง ${day(until)}`, 'ขอบคุณที่ใช้ More Shop'], { label: 'ดูรายละเอียด', uri: appLink(app, 'billing') }, 'green');
+export const paidCard = (app: LineApp, plan: string, amount: number, until: string | null | undefined) => until
+  ? noticeCard(`ได้รับค่าบริการ ${baht(amount)} แล้ว ใช้งานได้ถึง ${day(until)}`, '✅ ได้รับค่าบริการแล้ว',
+    [`${plan} ${baht(amount)}`, `ใช้งานได้ถึง ${day(until)}`, 'ขอบคุณที่ใช้ More Shop'], { label: 'ดูรายละเอียด', uri: appLink(app, 'billing') }, 'green')
+  : noticeCard(`ได้รับค่าบริการ ${baht(amount)} แล้ว สร้างร้านใหม่ได้เลย`, '✅ ได้รับค่าบริการแล้ว',
+    [`${plan} ${baht(amount)}`, 'สร้างร้านใหม่ได้เลย วันใช้งานนับจากวันที่สร้างร้าน', 'ขอบคุณที่ใช้ More Shop'], { label: 'สร้างร้านใหม่', uri: appLink(app, 'home') }, 'green');
 
 export { baht as bahtText, day as thaiLongDay };

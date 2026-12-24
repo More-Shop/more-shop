@@ -213,14 +213,15 @@ export const thaiDay = (iso: string | null | undefined) => iso
 
 /** Auto-renew (monthly) with a promo: once the promo months are used up, switch the Stripe
  *  subscription to the normal monthly price for the next charge. Safe to call many times. */
-export async function syncSubPrice(db: SupabaseClient, key: string, userId: string, subId: string) {
+export async function syncSubPrice(db: SupabaseClient, key: string, storeId: string | null | undefined, subId: string) {
   try {
-    const { data: prof } = await db.from('profiles').select('promo, paid_until').eq('user_id', userId).maybeSingle();
-    const snap = prof?.promo as AccountPromo | null;
-    if (!snap?.until || !prof?.paid_until) return;
+    if (!storeId) return;
+    const { data: s } = await db.from('stores').select('promo, paid_until').eq('id', storeId).maybeSingle();
+    const snap = s?.promo as AccountPromo | null;
+    if (!snap?.until || !s?.paid_until) return;
     const cfg = await loadCfg(db);
     // The next charge pays for the period that starts at paid_until.
-    const st = promoState(cfg, null, snap, String(prof.paid_until));
+    const st = promoState(cfg, null, snap, String(s.paid_until));
     const want = Math.round(quote(cfg, '1', 'card', st).amount * 100);
     if (want < 2000) return;
     const sub = await stripe<{ items: { data: { id: string; price: { unit_amount: number; product: string; recurring?: { interval: string; interval_count: number } } }[] } }>(
@@ -232,4 +233,16 @@ export async function syncSubPrice(db: SupabaseClient, key: string, userId: stri
       proration_behavior: 'none',
     });
   } catch (e) { console.error('syncSubPrice', e); }
+}
+
+/** A card subscription belongs to the payment's store; a new-store credit keeps it until the store exists. */
+export async function attachSub(db: SupabaseClient, paymentId: string, sub: string, customer: string | null, userId: string) {
+  await db.from('billing_payments').update({ stripe_sub: sub }).eq('id', paymentId);
+  const { data: p } = await db.from('billing_payments').select('store_id').eq('id', paymentId).maybeSingle();
+  if (customer) await db.from('profiles').update({ stripe_customer: customer }).eq('user_id', userId);
+  if (p?.store_id) {
+    await db.from('stores').update({ stripe_sub: sub, stripe_sub_status: 'active' }).eq('id', p.store_id);
+    const key = await getSecret(db, 'stripe_key');
+    if (key) await syncSubPrice(db, key, p.store_id, sub);
+  }
 }

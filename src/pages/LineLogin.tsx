@@ -44,7 +44,8 @@ export default function LineLogin() {
       const s = await callFunction<{ access_token: string; refresh_token: string }>('line-auth', { action: 'login', idToken: r.idToken });
       const { error } = await supabase.auth.setSession(s);
       if (error) throw error;
-      window.location.replace(`${base()}#/${go === 'billing' ? 'billing' : ''}`);
+      const store = q('store');
+      window.location.replace(`${base()}#/${go === 'billing' ? `billing${store && /^[0-9a-f-]{36}$|^new$/i.test(store) ? `?store=${store}` : ''}` : ''}`);
     } catch (e) {
       setStep('error'); setMsg((e as Error).message || 'เข้าสู่ระบบด้วย LINE ไม่สำเร็จ');
     }

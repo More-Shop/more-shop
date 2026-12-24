@@ -36,11 +36,12 @@ Deno.serve(async (req) => {
 
     const { data: prof } = await db.from('profiles').select('full_name, business_name, email, stripe_sub').eq('user_id', user.id).maybeSingle();
 
-    // 1) Stop card auto-renew right away.
-    if (prof?.stripe_sub) {
-      const key = await getSecret(db, 'stripe_key').catch(() => '');
-      if (key) await stripe(key, 'DELETE', `/subscriptions/${prof.stripe_sub}`).catch(() => undefined);
-    }
+    // 1) Stop card auto-renew right away (old account-level one + the ones of unused new-store credits).
+    const key = await getSecret(db, 'stripe_key').catch(() => '');
+    const stopSub = async (sub: string | null | undefined) => { if (key && sub) await stripe(key, 'DELETE', `/subscriptions/${sub}`).catch(() => undefined); };
+    await stopSub(prof?.stripe_sub);
+    const { data: credits } = await db.from('billing_payments').select('stripe_sub').eq('user_id', user.id).is('store_id', null).not('stripe_sub', 'is', null);
+    for (const c of credits ?? []) await stopSub(c.stripe_sub);
 
     // 2) Stores where this person is the only owner: delete with all their data.
     const { data: mine } = await db.from('store_members').select('store_id, role').eq('user_id', user.id);
@@ -50,7 +51,8 @@ Deno.serve(async (req) => {
       const { count } = await db.from('store_members').select('user_id', { count: 'exact', head: true })
         .eq('store_id', sid).eq('role', 'owner').neq('user_id', user.id);
       if ((count ?? 0) > 0) continue;              // another owner keeps the store
-      const { data: st } = await db.from('stores').select('name').eq('id', sid).maybeSingle();
+      const { data: st } = await db.from('stores').select('name, stripe_sub').eq('id', sid).maybeSingle();
+      await stopSub(st?.stripe_sub);
       await removeFolder(db, 'store-media', sid);
       const { error } = await db.from('stores').delete().eq('id', sid);
       if (error) throw new Error(`ลบร้าน ${st?.name ?? ''} ไม่สำเร็จ: ${error.message}`);
