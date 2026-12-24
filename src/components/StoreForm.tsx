@@ -44,6 +44,7 @@ export const emptyStoreForm: StoreFormValues = {
   drive_folder_id: '', drive_upload_url: '',
 };
 
+const DRAFT_KEY = 'moreshop-newstore-draft';
 const randomSlug = () => `shop-${Math.floor(10000 + Math.random() * 90000)}`;
 const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
@@ -69,7 +70,17 @@ export default function StoreForm({ initial, onSubmit, submitLabel, savedStore, 
 }) {
   const storeId = savedStore?.id;
   const [driveInput, setDriveInput] = useState(initial.drive_folder_id ? `https://drive.google.com/drive/folders/${initial.drive_folder_id}` : '');
-  const [v, setV] = useState<StoreFormValues>(initial);
+  // A new store's form is kept on this device while it is being filled, so it comes back if the
+  // phone reloads the page (e.g. after opening the camera or Google Drive to pick the logo).
+  const [v, setV] = useState<StoreFormValues>(() => {
+    if (storeId) return initial;
+    try { const d = sessionStorage.getItem(DRAFT_KEY); if (d) return { ...initial, ...JSON.parse(d) }; } catch { /* ignore */ }
+    return initial;
+  });
+  useEffect(() => {
+    if (storeId) return;
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(v)); } catch { /* ignore */ }
+  }, [v, storeId]);
   // The Drive upload script is set once for every store (VITE_DRIVE_UPLOAD_URL): hide its box unless this store already has its own.
   const showScript = !DRIVE_UPLOAD_URL || Boolean(initial.drive_upload_url);
   const [busy, setBusy] = useState(false);
@@ -83,7 +94,7 @@ export default function StoreForm({ initial, onSubmit, submitLabel, savedStore, 
     return () => URL.revokeObjectURL(url);
   }, [pendingLogo]);
   const [error, setError] = useState<string | null>(null);
-  const [slugTouched, setSlugTouched] = useState(Boolean(initial.slug));
+  const [slugTouched, setSlugTouched] = useState(Boolean(v.slug));
   const set = <K extends keyof StoreFormValues>(k: K, val: StoreFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
 
   const taxIdBad = v.tax_id !== '' && !isValidThaiTaxId(v.tax_id);
@@ -102,7 +113,7 @@ export default function StoreForm({ initial, onSubmit, submitLabel, savedStore, 
     try {
       for (let i = 0; ; i++) {
         const slug = autoSlug ? randomSlug() : v.slug;
-        try { await onSubmit({ ...v, slug, logo_url: displayableImageUrl(v.logo_url) }, { logoFile: pendingLogo }); break; }
+        try { await onSubmit({ ...v, slug, logo_url: displayableImageUrl(v.logo_url) }, { logoFile: pendingLogo }); if (!storeId) sessionStorage.removeItem(DRAFT_KEY); break; }
         catch (err) { if (!(autoSlug && i < 5 && isDup((err as Error).message))) throw err; }
       }
     } catch (err) {

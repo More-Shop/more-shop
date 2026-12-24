@@ -8,11 +8,17 @@ const AuthCtx = createContext<AuthState>({ session: null, user: null, loading: t
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ session: null, user: null, loading: true, notice: null });
   useEffect(() => {
-    const apply = (session: Session | null, notice: string | null = null) =>
-      setState({ session, user: session?.user ?? null, loading: false, notice });
+    // Keep the same user object while the same person stays signed in. Supabase re-sends the
+    // session when the tab comes back (e.g. after a file picker or a token refresh); a new user
+    // object would reload the account and stores and wipe any half-filled form on screen.
+    const apply = (session: Session | null, notice: string | null = null, fresh = false) =>
+      setState((cur) => {
+        const same = !fresh && Boolean(session && cur.user && cur.user.id === session.user.id);
+        return { session, user: same ? cur.user : session?.user ?? null, loading: false, notice };
+      });
 
     supabase.auth.getSession().then(({ data }) => apply(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => apply(session));
+    const { data } = supabase.auth.onAuthStateChange((e, session) => apply(session, null, e === 'USER_UPDATED'));
 
     // The server saw us as signed out although the screen shows a user:
     // go back to the login page with an explanation instead of failing silently.
