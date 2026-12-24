@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { CalendarClock, CheckCircle2, CreditCard, Eye, KeyRound, Pencil, Plus, Save, Search, Tag, Trash2, Unplug, XCircle } from 'lucide-react';
 import { callFunction } from '@/lib/supabase';
 import { baht, thaiDate, thaiDateTime } from '@/lib/format';
@@ -70,6 +70,13 @@ export default function BillingTab() {
   const set = (p: Partial<Cfg>) => setForm({ ...(cfg as Cfg), ...p });
   const dirty = Boolean(form && data && JSON.stringify(form) !== JSON.stringify(data.cfg));
   const userById = useMemo(() => new Map((data?.users ?? []).map((u) => [u.user_id, u])), [data]);
+  // Closing / reloading the page with unsaved settings asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
 
   async function run(k: string, fn: () => Promise<void>) {
     setBusy(k);
@@ -268,8 +275,9 @@ export default function BillingTab() {
             <input className="input" inputMode="numeric" value={cfg.remindDays} onChange={(e) => set({ remindDays: Math.min(30, Number(e.target.value.replace(/\D/g, '')) || 0) })} />
           </Field>
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {dirty && <span className="text-sm text-amber-700">● มีการแก้ไขที่ยังไม่บันทึก</span>}
+        {/* Sticks to the bottom of the screen while there are unsaved edits, so the save button is always in view. */}
+        <div className={`mt-4 flex flex-wrap items-center justify-end gap-2 ${dirty ? 'sticky bottom-0 z-20 -mx-5 -mb-5 rounded-b-2xl border-t border-amber-200 bg-amber-50/95 px-5 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur' : ''}`}>
+          {dirty && <span className="mr-auto text-sm font-semibold text-amber-800">● ยังไม่ได้บันทึก — กด “บันทึกการตั้งค่า”</span>}
           {dirty && <button className="btn-ghost" onClick={() => setForm(null)}>ยกเลิกการแก้ไข</button>}
           <button className="btn-primary" disabled={!dirty || busy === 'save'} onClick={() => save()}>
             {busy === 'save' ? <Spinner /> : <Save className="h-4 w-4" />} บันทึกการตั้งค่า
