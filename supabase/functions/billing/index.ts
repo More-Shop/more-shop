@@ -63,7 +63,8 @@ Deno.serve(async (req) => {
       const plans = { ...cfg.plans, '1': cfg.plans['1'] > 0 ? planPrice(cfg, '1', st) : 0 };
       return json({
         cfg: { enabled: cfg.enabled, plans, normalPlans: cfg.plans, cardFeePct: cfg.cardFeePct, cardFeePayer: cfg.cardFeePayer,
-               promptpay: cfg.promptpay, promptpayName: cfg.promptpayName, graceDays: cfg.graceDays },
+               promptpay: cfg.promptpay, promptpayName: cfg.promptpayName,
+               bankName: cfg.bankName, bankAccount: cfg.bankAccount, bankAccountName: cfg.bankAccountName, graceDays: cfg.graceDays },
         card: Boolean(await stripeKey()),
         promo: promoOut(st),
         me,
@@ -143,7 +144,7 @@ Deno.serve(async (req) => {
 
     if (action === 'slip') {
       if (!cfg.enabled) return json({ error: 'ยังไม่เปิดระบบชำระค่าบริการ' }, 400);
-      if (!cfg.promptpay) return json({ error: 'ยังไม่ได้ตั้งเลขพร้อมเพย์ — ติดต่อผู้ดูแลระบบ' }, 400);
+      if (!cfg.promptpay && !cfg.bankAccount) return json({ error: 'ยังไม่ได้ตั้งช่องทางรับโอน — ติดต่อผู้ดูแลระบบ' }, 400);
       const months = planOf(body.months);
       const img = String(body.image ?? '');
       if (!img || img.length > 6_000_000) return json({ error: 'แนบรูปสลิป (ไม่เกิน 4 MB)' }, 400);

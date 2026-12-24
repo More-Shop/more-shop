@@ -21,6 +21,9 @@ export interface BillingCfg {
   cardFeePayer: 'customer' | 'shop';
   promptpay: string;
   promptpayName: string;
+  bankName: string;          // ธนาคารรับโอน (ลูกค้าคัดลอกเลขบัญชีไปโอนเอง)
+  bankAccount: string;
+  bankAccountName: string;
   graceDays: number;
   remindDays: number;
   trialDays: number;
@@ -30,7 +33,7 @@ export interface BillingCfg {
 
 export const DEFAULT_CFG: BillingCfg = {
   enabled: false, promos: [], plans: { '1': 0, '6': 0, '12': 0 }, cardFeePct: 0, cardFeePayer: 'customer',
-  promptpay: '', promptpayName: '', graceDays: 1, remindDays: 3, trialDays: 0, startedAt: null, freeUntil: null,
+  promptpay: '', promptpayName: '', bankName: '', bankAccount: '', bankAccountName: '', graceDays: 1, remindDays: 3, trialDays: 0, startedAt: null, freeUntil: null,
 };
 
 const num = (v: unknown, min: number, max: number, def: number) => {
@@ -44,6 +47,7 @@ export function cleanCfg(v: Partial<BillingCfg> | null | undefined, base: Billin
   const x = { ...base, ...(v ?? {}) };
   const plans = { ...base.plans, ...(x.plans ?? {}) } as Record<PlanKey, number>;
   const pp = String(x.promptpay ?? '').replace(/[^0-9]/g, '');
+  const ba = String(x.bankAccount ?? '').replace(/[^0-9]/g, '');
   return {
     enabled: Boolean(x.enabled),
     promos: cleanPromos(x.promos),
@@ -52,6 +56,9 @@ export function cleanCfg(v: Partial<BillingCfg> | null | undefined, base: Billin
     cardFeePayer: x.cardFeePayer === 'shop' ? 'shop' : 'customer',
     promptpay: [10, 13, 15].includes(pp.length) ? pp : '',
     promptpayName: String(x.promptpayName ?? '').trim().slice(0, 80),
+    bankName: String(x.bankName ?? '').trim().slice(0, 60),
+    bankAccount: ba.length >= 10 && ba.length <= 15 ? ba : '',
+    bankAccountName: String(x.bankAccountName ?? '').trim().slice(0, 80),
     graceDays: Math.round(num(x.graceDays, 0, 30, 1)),
     remindDays: Math.round(num(x.remindDays, 0, 30, 3)),
     trialDays: Math.round(num(x.trialDays, 0, 90, 0)),

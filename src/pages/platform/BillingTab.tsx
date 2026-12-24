@@ -9,7 +9,7 @@ type Plan = '1' | '6' | '12';
 interface Promo { id: string; name: string; from: string; to: string; price: number; months: number }
 interface Cfg {
   enabled: boolean; promos: Promo[]; plans: Record<Plan, number>; cardFeePct: number; cardFeePayer: 'customer' | 'shop';
-  promptpay: string; promptpayName: string; graceDays: number; remindDays: number; trialDays: number;
+  promptpay: string; promptpayName: string; bankName: string; bankAccount: string; bankAccountName: string; graceDays: number; remindDays: number; trialDays: number;
   startedAt: string | null; freeUntil: string | null;
 }
 interface StripeInfo { connected: boolean; account?: string; email?: string; live?: boolean; at?: string }
@@ -74,7 +74,8 @@ export default function BillingTab() {
     if (!cfg) return;
     if (data?.cfg.enabled && !cfg.enabled && !force) { setOffOpen(true); return; }
     if (cfg.enabled && !(['1', '6', '12'] as Plan[]).some((p) => cfg.plans[p] > 0)) throw new Error('ใส่ราคาอย่างน้อย 1 แพ็กเกจก่อนเปิดเก็บค่าบริการ');
-    if (cfg.enabled && !cfg.promptpay && !data?.stripe.connected) throw new Error('ต้องมีอย่างน้อย 1 ช่องทางรับเงิน: ใส่เลขพร้อมเพย์ หรือเชื่อม Stripe');
+    if (cfg.enabled && !cfg.promptpay && !cfg.bankAccount && !data?.stripe.connected) throw new Error('ต้องมีอย่างน้อย 1 ช่องทางรับเงิน: ใส่เลขพร้อมเพย์ เลขบัญชีธนาคาร หรือเชื่อม Stripe');
+    if (cfg.bankAccount && (cfg.bankAccount.length < 10 || cfg.bankAccount.length > 15)) throw new Error('เลขที่บัญชีต้องมี 10–15 หลัก');
     await call('admin_save', { cfg: { ...cfg, freeUntil: data?.cfg.startedAt ? cfg.freeUntil : `${freeUntil}T23:59:59+07:00` } });
     setForm(null); setOffOpen(false); await reload();
     toast.ok('บันทึกการตั้งค่าค่าบริการแล้ว');
@@ -238,6 +239,20 @@ export default function BillingTab() {
           </Field>
         </div>
         {cfg.promptpay && ![10, 13, 15].includes(cfg.promptpay.length) && <p className="mt-1 text-sm text-red-600">เลขพร้อมเพย์ต้องเป็น 10 หรือ 13 หลัก</p>}
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <Field label="ธนาคารรับโอน" hint="ลูกค้าเห็นเลขบัญชีพร้อมปุ่มคัดลอก ไปโอนเองในแอปธนาคาร">
+            <input className="input" list="th-banks" value={cfg.bankName ?? ''} placeholder="เช่น กสิกรไทย" onChange={(e) => set({ bankName: e.target.value })} />
+            <datalist id="th-banks">{['กสิกรไทย', 'ไทยพาณิชย์', 'กรุงเทพ', 'กรุงไทย', 'กรุงศรีอยุธยา', 'ทหารไทยธนชาต (ttb)', 'ออมสิน', 'ธ.ก.ส.', 'ยูโอบี', 'ซีไอเอ็มบี ไทย', 'เกียรตินาคินภัทร', 'แลนด์ แอนด์ เฮ้าส์', 'อาคารสงเคราะห์'].map((b) => <option key={b} value={b} />)}</datalist>
+          </Field>
+          <Field label="เลขที่บัญชี" hint="ตัวเลข 10–15 หลัก · เว้นว่าง = ไม่แสดง">
+            <input className="input" inputMode="numeric" value={cfg.bankAccount ?? ''} placeholder="1234567890"
+              onChange={(e) => set({ bankAccount: e.target.value.replace(/[^0-9]/g, '').slice(0, 15) })} />
+          </Field>
+          <Field label="ชื่อบัญชี">
+            <input className="input" value={cfg.bankAccountName ?? ''} onChange={(e) => set({ bankAccountName: e.target.value })} />
+          </Field>
+        </div>
+        {cfg.bankAccount && cfg.bankAccount.length < 10 && <p className="mt-1 text-sm text-red-600">เลขที่บัญชีต้องมี 10–15 หลัก</p>}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="เลยกำหนดแล้วใช้ต่อได้อีก (วัน)" hint="ช่วงนี้ขึ้นแถบแดงเตือนให้ชำระ · พ้นแล้วปิดทันที">
             <input className="input" inputMode="numeric" value={cfg.graceDays} onChange={(e) => set({ graceDays: Math.min(30, Number(e.target.value.replace(/\D/g, '')) || 0) })} />

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
-  AlertTriangle, ArrowLeft, Camera, CheckCircle2, CreditCard, Download, LogOut, QrCode, RefreshCw, Repeat, ShieldCheck, Upload,
+  AlertTriangle, ArrowLeft, Camera, CheckCircle2, Copy, CreditCard, Download, LogOut, QrCode, RefreshCw, Repeat, ShieldCheck, Upload,
 } from 'lucide-react';
 import { callFunction, supabase } from '@/lib/supabase';
 import { useAccount, type BillingState } from '@/lib/account';
@@ -25,14 +25,14 @@ interface Payment {
 interface PromoInfo { name: string; price: number; months: number; started: boolean; active: boolean; until: string | null; normal: number }
 interface Info {
   promo?: PromoInfo | null;
-  cfg: { enabled: boolean; plans: Record<Plan, number>; normalPlans?: Record<Plan, number>; cardFeePct: number; cardFeePayer: 'customer' | 'shop'; promptpay: string; promptpayName: string; graceDays: number };
+  cfg: { enabled: boolean; plans: Record<Plan, number>; normalPlans?: Record<Plan, number>; cardFeePct: number; cardFeePayer: 'customer' | 'shop'; promptpay: string; promptpayName: string; bankName?: string; bankAccount?: string; bankAccountName?: string; graceDays: number };
   card: boolean;
   me: BillingState | null;
   payments: Payment[];
 }
 
 export const PLAN_LABEL: Record<Plan, string> = { '1': 'รายเดือน', '6': 'ราย 6 เดือน', '12': 'รายปี' };
-export const METHOD_LABEL: Record<Payment['method'], string> = { card: 'บัตรเครดิต', auto: 'บัตร (ตัดอัตโนมัติ)', qr: 'โอน QR พร้อมเพย์', admin: 'ผู้ดูแลกำหนด' };
+export const METHOD_LABEL: Record<Payment['method'], string> = { card: 'บัตรเครดิต', auto: 'บัตร (ตัดอัตโนมัติ)', qr: 'โอนเงิน (แนบสลิป)', admin: 'ผู้ดูแลกำหนด' };
 export const PAY_STATUS: Record<string, { label: string; cls: string }> = {
   paid: { label: '✓ ชำระแล้ว', cls: 'bg-green-100 text-green-700' },
   pending: { label: '⏳ ยังไม่เสร็จ', cls: 'bg-amber-100 text-amber-700' },
@@ -76,6 +76,18 @@ function PromoCard({ p }: { p: PromoInfo }) {
       <div className="mt-1 text-xs text-slate-500">ราคาโปรใช้กับแพ็กเกจรายเดือนเท่านั้น</div>
     </div>
   );
+}
+
+/** เลขบัญชีแบ่งกลุ่มให้อ่านง่าย (10 หลัก: xxx-x-xxxxx-x) */
+const fmtAccount = (a: string) => (a.length === 10 ? `${a.slice(0, 3)}-${a.slice(3, 4)}-${a.slice(4, 9)}-${a.slice(9)}` : a);
+async function copyText(t: string, msg: string) {
+  try { await navigator.clipboard.writeText(t); toast.ok(msg); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove();
+    if (ok) toast.ok(msg); else toast.err(`คัดลอกไม่ได้ — จดเลข ${t} แทน`);
+  }
 }
 
 const STAFF_HINT = 'ถ้าคุณเป็นพนักงาน ไม่ต้องชำระ — ให้เจ้าของร้านเพิ่มอีเมลของคุณในหน้า “พนักงาน”';
@@ -310,7 +322,7 @@ export default function Billing({ full = false }: { full?: boolean }) {
           <h2 className="text-lg font-bold">2. เลือกวิธีชำระ</h2>
           <div className="mt-3 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="วิธีชำระ">
             {([
-              ['qr', QrCode, 'โอนผ่าน QR พร้อมเพย์', 'สแกนจ่าย แล้วแนบสลิป · ไม่มีค่าธรรมเนียม'],
+              ['qr', QrCode, cfg.promptpay && cfg.bankAccount ? 'โอนเงิน (QR / เลขบัญชี)' : cfg.bankAccount ? 'โอนเข้าบัญชีธนาคาร' : 'โอนผ่าน QR พร้อมเพย์', 'โอนแล้วแนบสลิป · ไม่มีค่าธรรมเนียม'],
               ['card', CreditCard, 'บัตรเครดิต / เดบิต', 'จ่ายครั้งเดียวสำหรับรอบนี้'],
               ['auto', Repeat, 'บัตร · ตัดอัตโนมัติ', `ตัดบัตรทุก${pick === '1' ? 'เดือน' : pick === '6' ? ' 6 เดือน' : 'ปี'} ยกเลิกได้ตลอด`],
             ] as const).map(([k, Icon, t, sub]) => {
@@ -349,15 +361,31 @@ export default function Billing({ full = false }: { full?: boolean }) {
                 </button>
                 <p className="mt-2 text-center text-xs text-slate-500">ระบบจะพาไปหน้าชำระเงินที่ปลอดภัยของ Stripe แล้วกลับมาที่หน้านี้ — ไม่มีการเก็บเลขบัตรไว้ในระบบ</p>
               </div>
-            ) : !cfg.promptpay ? (
-              <p className="mt-4 text-sm text-amber-700">ผู้ดูแลระบบยังไม่ได้ตั้งเลขพร้อมเพย์ — ติดต่อผู้ดูแลระบบ</p>
+            ) : !cfg.promptpay && !cfg.bankAccount ? (
+              <p className="mt-4 text-sm text-amber-700">ผู้ดูแลระบบยังไม่ได้ตั้งช่องทางรับโอน — ติดต่อผู้ดูแลระบบ</p>
             ) : (
               <div className="mt-4 grid gap-5 sm:grid-cols-2">
-                <div className="text-center">
-                  {qr ? <img src={qr} alt={`QR พร้อมเพย์ ยอด ${q.amount} บาท`} className="mx-auto w-56 rounded-xl border border-slate-200" /> : <Spinner />}
-                  <div className="mt-2 text-sm">พร้อมเพย์ <b>{cfg.promptpay}</b>{cfg.promptpayName && <> · {cfg.promptpayName}</>}</div>
-                  <div className="text-lg font-bold">{baht(q.amount)}</div>
-                  {qr && <a className="btn-ghost mt-1" href={qr} download={`moreshop-qr-${q.amount}.png`}><Download className="h-4 w-4" /> บันทึกรูป QR</a>}
+                <div className="space-y-4">
+                  <div className="text-center text-sm">ยอดที่ต้องโอน <span className="text-xl font-bold text-brand-700">{baht(q.amount)}</span>
+                    <button type="button" className="btn-ghost ml-1 px-2 py-1 text-xs" onClick={() => copyText(String(q.amount), 'คัดลอกยอดเงินแล้ว')}><Copy className="h-3.5 w-3.5" /> คัดลอกยอด</button></div>
+                  {cfg.promptpay && (
+                    <div className="text-center">
+                      {qr ? <img src={qr} alt={`QR พร้อมเพย์ ยอด ${q.amount} บาท`} className="mx-auto w-52 rounded-xl border border-slate-200" /> : <Spinner />}
+                      <div className="mt-2 text-sm">พร้อมเพย์ <b>{cfg.promptpay}</b>{cfg.promptpayName && <> · {cfg.promptpayName}</>}</div>
+                      {qr && <a className="btn-ghost mt-1" href={qr} download={`moreshop-qr-${q.amount}.png`}><Download className="h-4 w-4" /> บันทึกรูป QR</a>}
+                    </div>
+                  )}
+                  {cfg.bankAccount && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="text-xs font-semibold text-slate-500">{cfg.promptpay ? 'หรือโอนเข้าบัญชีธนาคาร' : 'โอนเข้าบัญชีธนาคาร'}</div>
+                      <div className="mt-1 font-semibold">{cfg.bankName || 'บัญชีธนาคาร'}</div>
+                      <div className="mt-1 text-2xl font-bold tracking-wider" aria-label={`เลขที่บัญชี ${cfg.bankAccount}`}>{fmtAccount(cfg.bankAccount)}</div>
+                      {cfg.bankAccountName && <div className="text-sm text-slate-600">ชื่อบัญชี {cfg.bankAccountName}</div>}
+                      <button type="button" className="btn-primary mt-3 w-full" onClick={() => copyText(cfg.bankAccount!, 'คัดลอกเลขบัญชีแล้ว — เปิดแอปธนาคารแล้ววางได้เลย')}>
+                        <Copy className="h-4 w-4" /> คัดลอกเลขบัญชี
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div className="font-semibold">แนบสลิปการโอน</div>
