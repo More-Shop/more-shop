@@ -5,6 +5,7 @@ import { StoreProvider, useStore } from '@/lib/store';
 import { AccountProvider, useAccount } from '@/lib/account';
 import type { FeatureKey } from '@/lib/features';
 import AccountWaiting from '@/pages/AccountWaiting';
+import Billing from '@/pages/Billing';
 import { isConfigured } from '@/lib/config';
 import { PageLoading, Toaster } from '@/components/ui';
 import Layout from '@/components/Layout';
@@ -39,6 +40,12 @@ function StaffArea() {
   const { store, loading: storesLoading } = useStore();
   if (loading || (session && (account.loading || storesLoading))) return <PageLoading />;
   if (!session) return <Login />;
+  const bill = account.billing;
+  if (!account.isAdmin && account.status !== 'suspended' && bill?.enabled && bill.state !== 'off') {
+    // ค่าบริการ: เจ้าของที่ยังไม่ชำระ / สมัครใหม่ → หน้าชำระเงิน; พนักงานของร้านที่ค้างชำระ → แจ้งให้บอกเจ้าของ
+    const needPay = bill.staff_only ? !bill.store_ok : (bill.state === 'blocked' || account.status === 'pending');
+    if (needPay) return <Billing full />;
+  }
   if (!account.isAdmin && account.status !== 'approved') return <AccountWaiting />;
   if (!store) {
     return (
@@ -63,6 +70,7 @@ function StaffArea() {
         <Route path="reports" element={<RequireRole roles={[...mgr]} feature="reports"><Reports /></RequireRole>} />
         <Route path="staff" element={<RequireRole roles={['owner']}><Staff /></RequireRole>} />
         <Route path="settings" element={<RequireRole roles={[...mgr]}><Settings /></RequireRole>} />
+        <Route path="billing" element={<Billing />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BookOpen, CalendarDays, ChevronDown, ClipboardList, FileBarChart, LayoutDashboard, LogOut, Menu as MenuIcon,
-  QrCode, Settings, ShieldCheck, ShoppingCart, Store as StoreIcon, Users, UtensilsCrossed, Wallet, X,
+  CreditCard, QrCode, Settings, ShieldCheck, ShoppingCart, Store as StoreIcon, Users, UtensilsCrossed, Wallet, X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
+import { useAccount } from '@/lib/account';
 import { useCurrentStore } from '@/lib/store';
 import { APP_NAME } from '@/lib/config';
 import type { Role } from '@/lib/types';
 import type { FeatureKey } from '@/lib/features';
 import { usePendingBookings, usePendingCount } from './usePendingCount';
 import { toast } from './ui';
-import { todayISO } from '@/lib/format';
+import { thaiDate, thaiDateTime, todayISO } from '@/lib/format';
 
 const NAV: { to: string; label: string; icon: typeof StoreIcon; roles?: Role[]; feature?: FeatureKey }[] = [
   { to: '/', label: 'ภาพรวม', icon: LayoutDashboard },
@@ -31,6 +32,8 @@ export const ROLE_LABEL: Record<Role, string> = { owner: 'เจ้าของ'
 
 export default function Layout() {
   const { user } = useAuth();
+  const { billing } = useAccount();
+  const payer = Boolean(billing?.enabled && billing.state !== 'off' && !billing.staff_only);
   const { store, role, memberships, selectStore, adminView, feature } = useCurrentStore();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -69,6 +72,15 @@ export default function Layout() {
               <span className="badge animate-pulse bg-amber-500 text-white" title="การจองที่รอยืนยัน">{bookingsPending}</span>)}
           </NavLink>
         ))}
+        {payer && (
+          <NavLink to="/billing" onClick={() => setOpen(false)}
+            className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100'}`}>
+            <CreditCard className="h-5 w-5" />
+            <span className="flex-1">ค่าบริการ</span>
+            {(billing!.state === 'soon' || billing!.state === 'grace') && <span className="badge bg-red-500 text-white">ถึงกำหนด</span>}
+          </NavLink>
+        )}
       </nav>
       <div className="border-t border-slate-100 p-3">
         <div className="mb-2 truncate px-3 text-xs text-slate-400">{user?.email}</div>
@@ -106,6 +118,15 @@ export default function Layout() {
             <ShieldCheck className="h-4 w-4 text-amber-300" />
             <span className="flex-1">โหมดผู้ดูแลระบบ — กำลังจัดการร้าน <b>{store.name}</b> แทนเจ้าของร้าน</span>
             <button className="rounded-lg bg-white/15 px-3 py-1 font-semibold hover:bg-white/25" onClick={() => { selectStore(null); window.location.href = './admin.html'; }}>กลับหน้าผู้ดูแล</button>
+          </div>
+        )}
+        {payer && (billing!.state === 'soon' || billing!.state === 'grace') && (
+          <div role="alert" className={`flex flex-wrap items-center gap-2 px-4 py-2 text-sm ${billing!.state === 'grace' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
+            <CreditCard className="h-4 w-4 shrink-0" />
+            <span className="flex-1">{billing!.state === 'grace'
+              ? `ถึงกำหนดชำระค่าบริการแล้ว — ใช้งานได้ถึง ${thaiDateTime(billing!.grace_until)} ถ้ายังไม่ชำระ ระบบจะปิดการใช้งาน`
+              : `ค่าบริการจะครบกำหนดวันที่ ${thaiDate(billing!.until, 'long')}`}</span>
+            <NavLink to="/billing" className={`rounded-lg px-3 py-1 font-semibold ${billing!.state === 'grace' ? 'bg-white text-red-700' : 'bg-amber-600 text-white'}`}>ชำระค่าบริการ</NavLink>
           </div>
         )}
         <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"><Outlet /></main>

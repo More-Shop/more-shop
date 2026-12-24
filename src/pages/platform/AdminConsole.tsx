@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import {
-  AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, ExternalLink, KeyRound, LayoutDashboard,
+  AlertTriangle, CreditCard, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, ExternalLink, KeyRound, LayoutDashboard,
   LogOut, MailCheck, MessageCircle, Palette, ToggleLeft, Search, ShieldCheck, ShieldOff, Store as StoreIcon, UserPlus, Users, XCircle,
 } from 'lucide-react';
 import { supabase, must } from '@/lib/supabase';
@@ -14,6 +14,7 @@ import { ROLE_LABEL } from '@/components/Layout';
 const DesignTab = lazy(() => import('./DesignTab'));
 const FeaturesTab = lazy(() => import('./FeaturesTab'));
 const LineTab = lazy(() => import('./LineTab'));
+const BillingTab = lazy(() => import('./BillingTab'));
 
 /** Open a store's back office in the shop app (new tab), as the admin. */
 function openStore(storeId: string, path = '/') {
@@ -48,7 +49,7 @@ const STATUS: Record<Status, { label: string; cls: string }> = {
   suspended: { label: 'ระงับ', cls: 'bg-red-100 text-red-700' },
 };
 
-type Tab = 'overview' | 'users' | 'stores' | 'features' | 'design' | 'line' | 'problems';
+type Tab = 'overview' | 'users' | 'billing' | 'stores' | 'features' | 'design' | 'line' | 'problems';
 
 export default function AdminConsole() {
   const { user } = useAuth();
@@ -58,6 +59,7 @@ export default function AdminConsole() {
   const tabs: { k: Tab; label: string; icon: typeof Users; badge?: number }[] = [
     { k: 'overview', label: 'ภาพรวม', icon: LayoutDashboard },
     { k: 'users', label: 'สมาชิก', icon: Users, badge: ov?.users_pending },
+    { k: 'billing', label: 'ค่าบริการ', icon: CreditCard },
     { k: 'stores', label: 'ร้านค้า', icon: StoreIcon },
     { k: 'features', label: 'ฟีเจอร์บัญชี/ภาษี', icon: ToggleLeft },
     { k: 'design', label: 'ตกแต่งหน้าร้าน', icon: Palette },
@@ -89,6 +91,7 @@ export default function AdminConsole() {
       <main className="mx-auto max-w-6xl p-4">
         {tab === 'overview' && <OverviewTab ov={ov} go={setTab} />}
         {tab === 'users' && <UsersTab onChanged={reloadOv} />}
+        {tab === 'billing' && <Suspense fallback={<PageLoading />}><BillingTab /></Suspense>}
         {tab === 'stores' && <StoresTab />}
         {tab === 'features' && <Suspense fallback={<PageLoading />}><FeaturesTab /></Suspense>}
         {tab === 'design' && <Suspense fallback={<PageLoading />}><DesignTab /></Suspense>}
