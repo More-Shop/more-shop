@@ -446,7 +446,7 @@ export default function Billing({ full = false, store: storeProp }: { full?: boo
                     <div className="text-center">
                       {qr ? <img src={qr} alt={`QR พร้อมเพย์ ยอด ${q.amount} บาท`} className="mx-auto w-52 rounded-xl border border-slate-200" /> : <Spinner />}
                       <div className="mt-2 text-sm">พร้อมเพย์ <b>{cfg.promptpay}</b>{cfg.promptpayName && <> · {cfg.promptpayName}</>}</div>
-                      {qr && <a className="btn-ghost mt-1" href={qr} download={`moreshop-qr-${q.amount}.png`}><Download className="h-4 w-4" /> บันทึกรูป QR</a>}
+                      {qr && <a className="btn-primary mt-3 w-full" href={qr} download={`moreshop-qr-${q.amount}.png`}><Download className="h-4 w-4" /> บันทึกรูป QR</a>}
                     </div>
                   )}
                   {cfg.bankAccount && (
