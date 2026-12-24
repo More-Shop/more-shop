@@ -118,12 +118,21 @@ export default function BillingTab() {
     if (clash) return `ช่วงสมัครซ้อนกับ "${clash.name}" (${thaiDate(clash.from)} – ${thaiDate(clash.to)})`;
     return null;
   };
+  // โปรโมชันบันทึกทันที (เปลี่ยนเฉพาะรายการโปร — ค่าอื่นที่ยังไม่กดบันทึกคงไว้ในฟอร์ม)
+  const savePromos = (next: Promo[], msg: string, done: () => void) => run('promo', async () => {
+    if (!data) return;
+    const list = [...next].sort((a, b) => a.from.localeCompare(b.from));
+    if (list.length && !(data.cfg.plans['1'] > 0)) throw new Error('โปรโมชันใช้กับแพ็กเกจรายเดือน — ใส่ราคาปกติรายเดือนแล้วกด “บันทึกการตั้งค่า” ก่อน');
+    await call('admin_save', { cfg: { ...data.cfg, promos: list } });
+    if (form) setForm({ ...form, promos: list });
+    done(); await reload();
+    toast.ok(msg);
+  });
   const putPromo = (p: Promo) => {
     const id = p.id || `p${Date.now().toString(36)}`;
-    const next = promos.some((x) => x.id === p.id) ? promos.map((x) => (x.id === p.id ? { ...p, id } : x)) : [...promos, { ...p, id }];
-    set({ promos: next.sort((a, b) => a.from.localeCompare(b.from)) });
-    setPromoEdit(null);
-    toast.ok('เพิ่มในรายการแล้ว — กด “บันทึกการตั้งค่า” เพื่อเริ่มใช้');
+    const isNew = !promos.some((x) => x.id === p.id);
+    const next = isNew ? [...promos, { ...p, id }] : promos.map((x) => (x.id === p.id ? { ...p, id } : x));
+    savePromos(next, isNew ? `บันทึกโปร “${p.name}” แล้ว` : `บันทึกการแก้ไขโปร “${p.name}” แล้ว`, () => setPromoEdit(null));
   };
   const today = dayISO(new Date());
 
@@ -179,7 +188,7 @@ export default function BillingTab() {
             <h3 className="flex-1 font-bold">โปรโมชันสมัครใหม่ (แพ็กเกจรายเดือน)</h3>
             <button className="btn-secondary" onClick={() => setPromoEdit(emptyPromo())}><Plus className="h-4 w-4" /> เพิ่มโปรโมชัน</button>
           </div>
-          <p className="mt-1 text-xs text-slate-500">คนที่สมัครในช่วงวันที่กำหนด จ่ายรายเดือนราคาโปรตามจำนวนเดือน นับจากวันที่จ่ายครั้งแรก แล้วเป็นราคาปกติ · แก้หรือลบโปรภายหลัง ไม่กระทบคนที่เริ่มใช้โปรไปแล้ว</p>
+          <p className="mt-1 text-xs text-slate-500">คนที่สมัครในช่วงวันที่กำหนด จ่ายรายเดือนราคาโปรตามจำนวนเดือน นับจากวันที่จ่ายครั้งแรก แล้วเป็นราคาปกติ · แก้หรือลบโปรภายหลัง ไม่กระทบคนที่เริ่มใช้โปรไปแล้ว · กดบันทึกในหน้าต่างโปรแล้วใช้ได้ทันที</p>
           {!promos.length && <p className="mt-3 text-sm text-slate-500">ยังไม่มีโปรโมชัน</p>}
           <div className="mt-3 space-y-2">
             {promos.map((p) => {
@@ -364,7 +373,7 @@ export default function BillingTab() {
       <Modal open={Boolean(promoEdit)} onClose={() => setPromoEdit(null)} title={promoEdit?.id ? 'แก้ไขโปรโมชัน' : 'เพิ่มโปรโมชันสมัครใหม่'}
         footer={<>
           <button className="btn-ghost" onClick={() => setPromoEdit(null)}>ยกเลิก</button>
-          <button className="btn-primary" disabled={Boolean(promoEdit && promoErr(promoEdit))} onClick={() => promoEdit && putPromo(promoEdit)}><Save className="h-4 w-4" /> ตกลง</button>
+          <button className="btn-primary" disabled={Boolean(promoEdit && promoErr(promoEdit)) || busy === 'promo'} onClick={() => promoEdit && putPromo(promoEdit)}>{busy === 'promo' ? <Spinner /> : <Save className="h-4 w-4" />} บันทึกโปรโมชัน</button>
         </>}>
         {promoEdit && (() => {
           const p = promoEdit; const err = promoErr(p);
@@ -395,7 +404,7 @@ export default function BillingTab() {
       <Modal open={Boolean(promoDel)} onClose={() => setPromoDel(null)} title="ลบโปรโมชันนี้?"
         footer={<>
           <button className="btn-ghost" onClick={() => setPromoDel(null)} autoFocus>ไม่ลบ</button>
-          <button className="btn-primary bg-red-600 hover:bg-red-700" onClick={() => { set({ promos: promos.filter((x) => x.id !== promoDel?.id) }); setPromoDel(null); toast.ok('ลบออกจากรายการแล้ว — กด “บันทึกการตั้งค่า” เพื่อยืนยัน'); }}>ลบโปรโมชัน</button>
+          <button className="btn-primary bg-red-600 hover:bg-red-700" disabled={busy === 'promo'} onClick={() => savePromos(promos.filter((x) => x.id !== promoDel?.id), `ลบโปร “${promoDel?.name}” แล้ว`, () => setPromoDel(null))}>{busy === 'promo' ? <Spinner /> : null} ลบโปรโมชัน</button>
         </>}>
         <p className="text-sm text-slate-600">“{promoDel?.name}” — คนที่เริ่มใช้โปรนี้ไปแล้วยังได้ราคาโปรจนครบ คนที่สมัครในช่วงนี้แต่ยังไม่ได้จ่ายครั้งแรกจะจ่ายราคาปกติ</p>
       </Modal>
