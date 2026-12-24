@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { cleanCfg, formEncode, quote, verifyStripeSignature } from './billing.ts';
+import { cleanCfg, cleanPromos, formEncode, promoProblems, promoState, quote, verifyStripeSignature } from './billing.ts';
 
 Deno.test('quote adds the card fee only when the customer pays it', () => {
   const cfg = cleanCfg({ plans: { '1': 299, '6': 1590, '12': 2990 }, cardFeePct: 3.65, cardFeePayer: 'customer' });
@@ -32,4 +32,29 @@ Deno.test('Stripe signature check', async () => {
   assert(await verifyStripeSignature(payload, `t=${t},v1=${hex}`, secret, 300, t + 10));
   assert(!(await verifyStripeSignature(payload, `t=${t},v1=${hex}`, secret, 300, t + 1000)));
   assert(!(await verifyStripeSignature(payload + ' ', `t=${t},v1=${hex}`, secret, 300, t)));
+});
+
+Deno.test('promo: sign-up date picks the round; started promo ends at until; monthly only', () => {
+  const cfg = cleanCfg({ plans: { '1': 299, '6': 1590, '12': 2990 },
+    promos: [{ id: 'jan', name: 'มกรา', from: '2027-01-01', to: '2027-01-31', price: 199, months: 3 }] });
+  // signed up 31 Jan 23:30 Bangkok = 31 Jan 16:30 UTC → in the round
+  const st = promoState(cfg, '2027-01-31T16:30:00Z', null, '2027-02-05T00:00:00Z');
+  assertEquals(st?.active, true);
+  assertEquals(st?.started, false);
+  assertEquals(quote(cfg, '1', 'qr', st).price, 199);
+  assertEquals(quote(cfg, '6', 'qr', st).price, 1590);
+  // 1 Feb 00:30 Bangkok = 31 Jan 17:30 UTC → outside
+  assertEquals(promoState(cfg, '2027-01-31T17:30:00Z', null, '2027-02-05T00:00:00Z'), null);
+  const snap = { id: 'jan', name: 'มกรา', price: 199, months: 3, start: '2027-02-05T00:00:00Z', until: '2027-05-05T00:00:00Z' };
+  assertEquals(promoState(cfg, '2027-01-10T00:00:00Z', snap, '2027-04-05T00:00:00Z')?.active, true);
+  assertEquals(promoState(cfg, '2027-01-10T00:00:00Z', snap, '2027-05-05T00:00:00Z')?.active, false);
+  assertEquals(quote(cfg, '1', 'qr', promoState(cfg, null, snap, '2027-05-05T00:00:00Z')).price, 299);
+});
+
+Deno.test('promo list is cleaned and overlaps are reported', () => {
+  const p = cleanPromos([{ id: 'a', name: 'A', from: '2027-01-01', to: '2027-01-31', price: 199, months: 3 },
+    { id: 'b', name: 'B', from: '2027-01-20', to: '2027-02-28', price: 249, months: 2 },
+    { id: 'c', name: 'bad', from: '2027-03-01', to: '2027-02-01', price: 1, months: 1 }]);
+  assertEquals(p.length, 2);
+  assertEquals(promoProblems(p).length, 1);
 });

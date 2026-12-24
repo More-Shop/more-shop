@@ -1,7 +1,7 @@
 // Stripe → More Shop ค่าบริการ. The endpoint is created by `billing` (admin_stripe_key);
 // every event is checked with the signing secret saved then.
 import { adminClient, json } from '../_shared/common.ts';
-import { getSecret, notifyAdmins, PLAN_LABEL, type PlanKey, stripe, thaiDay, verifyStripeSignature } from '../_shared/billing.ts';
+import { getSecret, notifyAdmins, PLAN_LABEL, type PlanKey, stripe, syncSubPrice, thaiDay, verifyStripeSignature } from '../_shared/billing.ts';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -28,6 +28,8 @@ Deno.serve(async (req) => {
         if (o.mode === 'subscription' && o.subscription) {
           await db.from('profiles').update({ stripe_sub: o.subscription, stripe_sub_status: 'active', stripe_customer: o.customer ?? null })
             .eq('user_id', o.metadata.user_id);
+          const key = await getSecret(db, 'stripe_key');
+          if (key) await syncSubPrice(db, key, o.metadata.user_id, o.subscription);
         }
         if (pay && !r?.already) await notifyPaid(pay.user_id, String(pay.months), Number(pay.amount), r?.until, o.mode === 'subscription' ? 'ด้วยบัตร (ตั้งตัดอัตโนมัติ)' : 'ด้วยบัตรเครดิต');
       }
@@ -52,7 +54,12 @@ Deno.serve(async (req) => {
           pid = ins.id;
         }
         const r = (await db.rpc('billing_apply', { p_payment: pid, p_ref: o.id })).data as { already?: boolean; until?: string } | null;
-        if (subId) await db.from('profiles').update({ stripe_sub: subId, stripe_sub_status: 'active' }).eq('user_id', meta.user_id);
+        if (subId) {
+          await db.from('profiles').update({ stripe_sub: subId, stripe_sub_status: 'active' }).eq('user_id', meta.user_id);
+          // Promo months used up → the next charge is the normal monthly price.
+          const key = await getSecret(db, 'stripe_key');
+          if (key) await syncSubPrice(db, key, meta.user_id, subId);
+        }
         if (!r?.already) await notifyPaid(meta.user_id, meta.months, amount, r?.until, ' (ตัดบัตรอัตโนมัติรอบใหม่)');
       }
     }

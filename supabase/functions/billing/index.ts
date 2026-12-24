@@ -3,8 +3,8 @@
 // Admin: admin_get · admin_save · admin_stripe_key · admin_set_until · admin_reject · admin_slip
 import { adminClient, corsHeaders, json, userClient } from '../_shared/common.ts';
 import {
-  type BillingCfg, cleanCfg, getSecret, loadCfg, notifyAdmins, PLAN_LABEL, PLAN_MONTHS, type PlanKey, quote,
-  setSecret, stripe, thaiDay,
+  type AccountPromo, type BillingCfg, cleanCfg, getSecret, loadCfg, notifyAdmins, PLAN_LABEL, PLAN_MONTHS, type PlanKey,
+  planPrice, promoProblems, promoState, quote, setSecret, stripe, syncSubPrice, thaiDay,
 } from '../_shared/billing.ts';
 
 const APP = 'https://more-shop.github.io/more-shop/';
@@ -39,17 +39,33 @@ Deno.serve(async (req) => {
       return k;
     };
     const myBilling = async () => (await uc.rpc('my_billing')).data;
+    // Sign-up promo of this account (null = none). The next paid period starts at `until`
+    // when paid within the grace day, otherwise now.
+    const myPromo = async (me?: { until?: string; grace_until?: string } | null) => {
+      const b = me === undefined ? await myBilling() : me;
+      const now = new Date().toISOString();
+      const base = b?.until && b?.grace_until && Date.parse(b.grace_until) >= Date.now() ? b.until : now;
+      const { data: prof } = await db.from('profiles').select('promo').eq('user_id', user.id).maybeSingle();
+      return promoState(cfg, user.created_at, prof?.promo as AccountPromo | null, base);
+    };
+    const promoOut = (st: Awaited<ReturnType<typeof myPromo>>) => st
+      ? { name: st.promo.name, price: st.promo.price, months: st.promo.months, started: st.started, active: st.active, until: st.until, normal: cfg.plans['1'] }
+      : null;
 
     // ------------------------------------------------------------ user
     if (action === 'info') {
       const { data: pays } = await db.from('billing_payments')
         .select('id, method, months, price, fee, amount, status, period_from, period_to, created_at, paid_at, note')
         .eq('user_id', user.id).order('created_at', { ascending: false }).limit(20);
+      const me = await myBilling();
+      const st = await myPromo(me);
+      const plans = { ...cfg.plans, '1': cfg.plans['1'] > 0 ? planPrice(cfg, '1', st) : 0 };
       return json({
-        cfg: { enabled: cfg.enabled, plans: cfg.plans, cardFeePct: cfg.cardFeePct, cardFeePayer: cfg.cardFeePayer,
+        cfg: { enabled: cfg.enabled, plans, normalPlans: cfg.plans, cardFeePct: cfg.cardFeePct, cardFeePayer: cfg.cardFeePayer,
                promptpay: cfg.promptpay, promptpayName: cfg.promptpayName, graceDays: cfg.graceDays },
         card: Boolean(await stripeKey()),
-        me: await myBilling(),
+        promo: promoOut(st),
+        me,
         payments: pays ?? [],
       });
     }
@@ -60,7 +76,8 @@ Deno.serve(async (req) => {
       if (!key) return json({ error: 'ยังไม่เปิดชำระด้วยบัตรเครดิต — ใช้โอนผ่าน QR พร้อมเพย์แทน' }, 400);
       const months = planOf(body.months);
       const auto = Boolean(body.auto);
-      const q = quote(cfg, months, 'card');
+      const st = await myPromo();
+      const q = quote(cfg, months, 'card', st);
       if (q.amount < 20) return json({ error: 'ยอดชำระด้วยบัตรต้องไม่ต่ำกว่า 20 บาท' }, 400);
       const { data: prof } = await db.from('profiles').select('full_name, stripe_customer, stripe_sub, stripe_sub_status').eq('user_id', user.id).maybeSingle();
       if (auto && prof?.stripe_sub && ['active', 'trialing', 'past_due'].includes(prof.stripe_sub_status ?? '')) {
@@ -76,9 +93,11 @@ Deno.serve(async (req) => {
       }
       const { data: pay, error } = await db.from('billing_payments').insert({
         user_id: user.id, method: auto ? 'auto' : 'card', months: Number(months), price: q.price, fee: q.fee, amount: q.amount,
+        promo: st && !st.started ? st.promo : null,
       }).select('id').single();
       if (error) throw new Error(error.message);
-      const name = `More Shop ค่าบริการ${PLAN_LABEL[months]}${auto ? ' (ตัดบัตรอัตโนมัติ)' : ''}`;
+      const promoNote = months === '1' && st?.active ? ` · ${st.promo.name}` : '';
+      const name = `More Shop ค่าบริการ${PLAN_LABEL[months]}${auto ? ' (ตัดบัตรอัตโนมัติ)' : ''}${promoNote}`;
       const meta = { payment_id: pay.id, user_id: user.id, months };
       const priceData: Record<string, unknown> = {
         currency: 'thb', unit_amount: Math.round(q.amount * 100), product_data: { name },
@@ -110,6 +129,7 @@ Deno.serve(async (req) => {
         await db.rpc('billing_apply', { p_payment: s.metadata.payment_id, p_ref: s.id });
         if (s.mode === 'subscription' && s.subscription) {
           await db.from('profiles').update({ stripe_sub: s.subscription, stripe_sub_status: 'active', stripe_customer: s.customer ?? null }).eq('user_id', user.id);
+          await syncSubPrice(db, key, user.id, s.subscription);
         }
         return json({ ok: true, me: await myBilling() });
       }
@@ -126,12 +146,14 @@ Deno.serve(async (req) => {
       const { count } = await db.from('billing_payments').select('id', { count: 'exact', head: true })
         .eq('user_id', user.id).eq('method', 'qr').gte('created_at', since);
       if ((count ?? 0) >= 5) return json({ error: 'แนบสลิปบ่อยเกินไป — ลองใหม่ภายหลัง หรือติดต่อผู้ดูแลระบบ' }, 429);
-      const q = quote(cfg, months, 'qr');
+      const st = await myPromo();
+      const q = quote(cfg, months, 'qr', st);
       const path = `${user.id}/${Date.now()}.jpg`;
       const up = await db.storage.from('billing-slips').upload(path, b64ToBytes(img), { contentType: 'image/jpeg' });
       if (up.error) throw new Error(up.error.message);
       const { data: pay, error } = await db.from('billing_payments').insert({
         user_id: user.id, method: 'qr', months: Number(months), price: q.price, fee: 0, amount: q.amount, slip_path: path,
+        promo: st && !st.started ? st.promo : null,
       }).select('id').single();
       if (error) throw new Error(error.message);
       const r = (await db.rpc('billing_apply', { p_payment: pay.id, p_ref: null })).data as { until?: string } | null;
@@ -172,6 +194,9 @@ Deno.serve(async (req) => {
         next.freeUntil = Number.isFinite(fu) ? new Date(fu).toISOString() : new Date(Date.now() + 7 * 86400_000).toISOString();
       } else { next.startedAt = cfg.startedAt; next.freeUntil = cfg.freeUntil; }
       if (next.enabled && !PLAN_MONTHS.some((k) => next.plans[k] > 0)) return json({ error: 'ใส่ราคาอย่างน้อย 1 แพ็กเกจก่อนเปิดระบบ' }, 400);
+      const bad = promoProblems(next.promos);
+      if (bad.length) return json({ error: bad[0] }, 400);
+      if (next.promos.length && !(next.plans['1'] > 0)) return json({ error: 'โปรโมชันใช้กับแพ็กเกจรายเดือน — ใส่ราคาปกติรายเดือนก่อน' }, 400);
       const { error } = await db.from('platform_settings').upsert({ key: 'billing', value: next, updated_at: new Date().toISOString(), updated_by: user.id });
       if (error) throw new Error(error.message);
       return json({ ok: true, cfg: next });

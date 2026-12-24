@@ -80,5 +80,26 @@ do $$ begin
   exception when raise_exception then if sqlerrm not like '%ชำระค่าบริการ%' then raise; end if; end;
 end $$;
 reset role;
+-- Promo: the first paid payment carrying a promo starts it on the account; later ones do not move it.
+update public.profiles set paid_until = null, promo = null where user_id = '00000000-0000-0000-0000-0000000000b2';
+insert into public.billing_payments (id, user_id, method, months, price, amount, promo)
+values ('00000000-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-0000000000b2', 'qr', 1, 199, 199,
+        '{"id":"p1","name":"โปรเปิดตัว","price":199,"months":3}');
+select public.billing_apply('00000000-0000-0000-0000-0000000000c3', null);
+insert into public.billing_payments (id, user_id, method, months, price, amount, promo)
+values ('00000000-0000-0000-0000-0000000000c4', '00000000-0000-0000-0000-0000000000b2', 'qr', 1, 199, 199,
+        '{"id":"p2","name":"อื่น","price":99,"months":9}');
+select public.billing_apply('00000000-0000-0000-0000-0000000000c4', null);
+do $$ declare pr jsonb; begin
+  select promo into pr from public.profiles where user_id = '00000000-0000-0000-0000-0000000000b2';
+  if pr ->> 'id' <> 'p1' then raise exception 'promo should stay p1: %', pr; end if;
+  if (pr ->> 'until')::timestamptz < (pr ->> 'start')::timestamptz + interval '89 days'
+     or (pr ->> 'until')::timestamptz > (pr ->> 'start')::timestamptz + interval '93 days' then raise exception 'promo until wrong: %', pr; end if;
+end $$;
+-- Rejecting the payment that started the promo takes it back.
+select public.billing_reject('00000000-0000-0000-0000-0000000000c3', 'test', null);
+do $$ begin
+  if (select promo from public.profiles where user_id = '00000000-0000-0000-0000-0000000000b2') is not null then raise exception 'promo should be cleared'; end if;
+end $$;
 update public.platform_settings set value = value || '{"enabled":false}' where key = 'billing';
 select 'BILLING_TESTS_PASSED';

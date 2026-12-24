@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, CreditCard, Eye, KeyRound, Save, Search, Unplug, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, CreditCard, Eye, KeyRound, Pencil, Plus, Save, Search, Tag, Trash2, Unplug, XCircle } from 'lucide-react';
 import { callFunction } from '@/lib/supabase';
 import { baht, thaiDate, thaiDateTime } from '@/lib/format';
 import { ErrorBox, Field, Modal, PageLoading, Spinner, Toggle, toast, useLoad } from '@/components/ui';
 import { METHOD_LABEL, PAY_STATUS, PLAN_LABEL } from '@/pages/Billing';
 
 type Plan = '1' | '6' | '12';
+interface Promo { id: string; name: string; from: string; to: string; price: number; months: number }
 interface Cfg {
-  enabled: boolean; plans: Record<Plan, number>; cardFeePct: number; cardFeePayer: 'customer' | 'shop';
+  enabled: boolean; promos: Promo[]; plans: Record<Plan, number>; cardFeePct: number; cardFeePayer: 'customer' | 'shop';
   promptpay: string; promptpayName: string; graceDays: number; remindDays: number; trialDays: number;
   startedAt: string | null; freeUntil: string | null;
 }
@@ -16,6 +17,7 @@ interface UserRow {
   user_id: string; email: string; full_name: string | null; business_name: string | null; phone: string | null;
   status: string; created_at: string; paid_until: string | null; until: string | null; months: number | null;
   auto: boolean; staff_only: boolean; stores: number;
+  promo: { id: string; name: string; price: number; months: number; start?: string; until?: string } | null;
 }
 interface Pay {
   id: string; user_id: string; method: 'card' | 'auto' | 'qr' | 'admin'; months: number; amount: number; fee: number;
@@ -24,6 +26,7 @@ interface Pay {
 interface View { cfg: Cfg; stripe: StripeInfo; users: UserRow[]; payments: Pay[] }
 
 const call = <T,>(action: string, extra: Record<string, unknown> = {}) => callFunction<T>('billing', { action, ...extra });
+const emptyPromo = (): Promo => ({ id: '', name: '', from: '', to: '', price: 0, months: 3 });
 const dayISO = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 
 function stateOf(u: UserRow, cfg: Cfg) {
@@ -54,6 +57,8 @@ export default function BillingTab() {
   const [rejectNote, setRejectNote] = useState('');
   const [offOpen, setOffOpen] = useState(false);
   const [unlinkOpen, setUnlinkOpen] = useState(false);
+  const [promoEdit, setPromoEdit] = useState<Promo | null>(null);
+  const [promoDel, setPromoDel] = useState<Promo | null>(null);
 
   const cfg = form ?? data?.cfg ?? null;
   const set = (p: Partial<Cfg>) => setForm({ ...(cfg as Cfg), ...p });
@@ -100,6 +105,27 @@ export default function BillingTab() {
     if (w) w.location.href = r.url; else window.location.href = r.url;
   });
 
+  const promos = cfg?.promos ?? [];
+  const promoErr = (p: Promo): string | null => {
+    if (!p.name.trim()) return 'ใส่ชื่อโปรโมชัน';
+    if (!p.from || !p.to) return 'เลือกช่วงวันที่สมัคร';
+    if (p.from > p.to) return 'วันเริ่มต้องไม่หลังวันสิ้นสุด';
+    if (!(p.price > 0)) return 'ใส่ราคาโปรต่อเดือน';
+    if (cfg && cfg.plans['1'] > 0 && p.price >= cfg.plans['1']) return `ราคาโปรต้องต่ำกว่าราคาปกติรายเดือน (${baht(cfg.plans['1'])})`;
+    if (!(p.months >= 1 && p.months <= 36)) return 'จำนวนเดือน 1–36';
+    const clash = promos.find((x) => x.id !== p.id && x.from <= p.to && p.from <= x.to);
+    if (clash) return `ช่วงสมัครซ้อนกับ "${clash.name}" (${thaiDate(clash.from)} – ${thaiDate(clash.to)})`;
+    return null;
+  };
+  const putPromo = (p: Promo) => {
+    const id = p.id || `p${Date.now().toString(36)}`;
+    const next = promos.some((x) => x.id === p.id) ? promos.map((x) => (x.id === p.id ? { ...p, id } : x)) : [...promos, { ...p, id }];
+    set({ promos: next.sort((a, b) => a.from.localeCompare(b.from)) });
+    setPromoEdit(null);
+    toast.ok('เพิ่มในรายการแล้ว — กด “บันทึกการตั้งค่า” เพื่อเริ่มใช้');
+  };
+  const today = dayISO(new Date());
+
   if (loading && !data) return <PageLoading />;
   if (!data || !cfg) return <ErrorBox error={error ?? 'โหลดไม่ได้'} />;
 
@@ -145,6 +171,34 @@ export default function BillingTab() {
             </Field>
           ))}
         </div>
+
+        <div className="mt-5 rounded-xl border border-brand-100 bg-brand-50/50 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Tag className="h-5 w-5 text-brand-600" />
+            <h3 className="flex-1 font-bold">โปรโมชันสมัครใหม่ (แพ็กเกจรายเดือน)</h3>
+            <button className="btn-secondary" onClick={() => setPromoEdit(emptyPromo())}><Plus className="h-4 w-4" /> เพิ่มโปรโมชัน</button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">คนที่สมัครในช่วงวันที่กำหนด จ่ายรายเดือนราคาโปรตามจำนวนเดือน นับจากวันที่จ่ายครั้งแรก แล้วเป็นราคาปกติ · แก้หรือลบโปรภายหลัง ไม่กระทบคนที่เริ่มใช้โปรไปแล้ว</p>
+          {!promos.length && <p className="mt-3 text-sm text-slate-500">ยังไม่มีโปรโมชัน</p>}
+          <div className="mt-3 space-y-2">
+            {promos.map((p) => {
+              const got = data.users.filter((u) => u.promo?.id === p.id).length;
+              const st = p.to < today ? ['หมดช่วงสมัครแล้ว', 'bg-slate-100 text-slate-500'] : p.from > today ? ['ยังไม่เริ่ม', 'bg-blue-100 text-blue-700'] : ['● กำลังใช้อยู่', 'bg-green-100 text-green-700'];
+              return (
+                <div key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{p.name} <span className={`badge ml-1 ${st[1]}`}>{st[0]}</span></div>
+                    <div className="text-slate-600">สมัคร {thaiDate(p.from)} – {thaiDate(p.to)} → <b>{baht(p.price)} / เดือน</b> นาน {p.months} เดือน แล้วเป็น {baht(cfg.plans['1'])}</div>
+                    <div className="text-xs text-slate-500">เริ่มใช้โปรแล้ว {got} บัญชี</div>
+                  </div>
+                  <button className="btn-ghost border border-slate-200" onClick={() => setPromoEdit({ ...p })}><Pencil className="h-4 w-4" /> แก้ไข</button>
+                  <button className="btn-ghost border border-slate-200 text-red-600" aria-label={`ลบ ${p.name}`} onClick={() => setPromoDel(p)}><Trash2 className="h-4 w-4" /></button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="ค่าธรรมเนียมบัตรเครดิต (%)" hint="ใช้เฉพาะจ่ายด้วยบัตร · QR ไม่มีค่าธรรมเนียม">
             <input className="input" inputMode="decimal" value={cfg.cardFeePct || ''} placeholder="0"
@@ -236,6 +290,7 @@ export default function BillingTab() {
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold">{u.full_name || u.email}{u.business_name && <span className="font-normal text-slate-500"> · {u.business_name}</span>}</div>
                   <div className="truncate text-xs text-slate-500">{u.email}{u.phone ? ` · ${u.phone}` : ''} · ร้าน {u.stores}</div>
+                  {u.promo && <div className="text-xs text-brand-700">🎉 {u.promo.name} {baht(u.promo.price)} / เดือน{u.promo.until ? ` ถึง ${thaiDate(u.promo.until)}` : ''}</div>}
                   {!u.staff_only && <div className="text-xs text-slate-500">ใช้ได้ถึง {u.until ? thaiDate(u.until, 'long') : '-'}{u.auto ? ' · ตัดบัตรอัตโนมัติ' : ''}</div>}
                 </div>
                 <span className={`badge ${st.cls}`}>{st.label}</span>
@@ -303,6 +358,45 @@ export default function BillingTab() {
           <button className="btn-primary bg-red-600 hover:bg-red-700" onClick={() => save(true)}>ปิดเก็บค่าบริการ</button>
         </>}>
         <p className="text-sm text-slate-600">ทุกบัญชีจะใช้งานได้ฟรีทันที รวมบัญชีที่ค้างชำระ ข้อมูลการชำระเดิมยังเก็บไว้</p>
+      </Modal>
+
+      <Modal open={Boolean(promoEdit)} onClose={() => setPromoEdit(null)} title={promoEdit?.id ? 'แก้ไขโปรโมชัน' : 'เพิ่มโปรโมชันสมัครใหม่'}
+        footer={<>
+          <button className="btn-ghost" onClick={() => setPromoEdit(null)}>ยกเลิก</button>
+          <button className="btn-primary" disabled={Boolean(promoEdit && promoErr(promoEdit))} onClick={() => promoEdit && putPromo(promoEdit)}><Save className="h-4 w-4" /> ตกลง</button>
+        </>}>
+        {promoEdit && (() => {
+          const p = promoEdit; const err = promoErr(p);
+          const up = (x: Partial<Promo>) => setPromoEdit({ ...p, ...x });
+          return (
+            <div className="space-y-3">
+              <Field label="ชื่อโปรโมชัน (ลูกค้าเห็น)"><input className="input" value={p.name} placeholder="เช่น โปรเปิดตัว" onChange={(e) => up({ name: e.target.value })} /></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="สมัครตั้งแต่วันที่"><input type="date" className="input" value={p.from} onChange={(e) => up({ from: e.target.value })} /></Field>
+                <Field label="ถึงวันที่"><input type="date" className="input" value={p.to} min={p.from || undefined} onChange={(e) => up({ to: e.target.value })} /></Field>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="ราคาโปรต่อเดือน (บาท)" hint={cfg.plans['1'] > 0 ? `ราคาปกติ ${baht(cfg.plans['1'])} / เดือน` : 'ใส่ราคาปกติรายเดือนก่อน'}>
+                  <input className="input" inputMode="decimal" value={p.price || ''} placeholder="0" onChange={(e) => up({ price: Number(e.target.value.replace(/[^0-9.]/g, '')) || 0 })} />
+                </Field>
+                <Field label="ได้ราคาโปรกี่เดือน" hint="นับจากวันที่จ่ายครั้งแรก">
+                  <input className="input" inputMode="numeric" value={p.months || ''} onChange={(e) => up({ months: Math.min(36, Number(e.target.value.replace(/\D/g, '')) || 0) })} />
+                </Field>
+              </div>
+              {err
+                ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{err}</p>
+                : <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">สมัคร {thaiDate(p.from, 'long')} – {thaiDate(p.to, 'long')} → จ่าย {baht(p.price)} / เดือน นาน {p.months} เดือน นับจากวันที่จ่ายครั้งแรก จากนั้นเป็น {baht(cfg.plans['1'])} / เดือน</p>}
+            </div>
+          );
+        })()}
+      </Modal>
+
+      <Modal open={Boolean(promoDel)} onClose={() => setPromoDel(null)} title="ลบโปรโมชันนี้?"
+        footer={<>
+          <button className="btn-ghost" onClick={() => setPromoDel(null)} autoFocus>ไม่ลบ</button>
+          <button className="btn-primary bg-red-600 hover:bg-red-700" onClick={() => { set({ promos: promos.filter((x) => x.id !== promoDel?.id) }); setPromoDel(null); toast.ok('ลบออกจากรายการแล้ว — กด “บันทึกการตั้งค่า” เพื่อยืนยัน'); }}>ลบโปรโมชัน</button>
+        </>}>
+        <p className="text-sm text-slate-600">“{promoDel?.name}” — คนที่เริ่มใช้โปรนี้ไปแล้วยังได้ราคาโปรจนครบ คนที่สมัครในช่วงนี้แต่ยังไม่ได้จ่ายครั้งแรกจะจ่ายราคาปกติ</p>
       </Modal>
 
       <Modal open={unlinkOpen} onClose={() => setUnlinkOpen(false)} title="ยกเลิกการเชื่อม Stripe?"

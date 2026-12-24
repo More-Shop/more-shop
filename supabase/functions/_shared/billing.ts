@@ -6,8 +6,15 @@ export type PlanKey = '1' | '6' | '12';
 export const PLAN_MONTHS: PlanKey[] = ['1', '6', '12'];
 export const PLAN_LABEL: Record<PlanKey, string> = { '1': 'รายเดือน', '6': 'ราย 6 เดือน', '12': 'รายปี' };
 
+/** A sign-up promo round: accounts that sign up between from..to (Bangkok dates, inclusive)
+ *  pay `price` per month on the monthly plan for `months` months from their first payment. */
+export interface Promo { id: string; name: string; from: string; to: string; price: number; months: number }
+/** The promo copied onto an account at its first payment (start / until set by billing_apply). */
+export interface AccountPromo { id: string; name: string; price: number; months: number; start?: string; until?: string }
+
 export interface BillingCfg {
   enabled: boolean;
+  promos: Promo[];
   plans: Record<PlanKey, number>;
   cardFeePct: number;
   cardFeePayer: 'customer' | 'shop';
@@ -21,7 +28,7 @@ export interface BillingCfg {
 }
 
 export const DEFAULT_CFG: BillingCfg = {
-  enabled: false, plans: { '1': 0, '6': 0, '12': 0 }, cardFeePct: 0, cardFeePayer: 'customer',
+  enabled: false, promos: [], plans: { '1': 0, '6': 0, '12': 0 }, cardFeePct: 0, cardFeePayer: 'customer',
   promptpay: '', promptpayName: '', graceDays: 1, remindDays: 3, trialDays: 0, startedAt: null, freeUntil: null,
 };
 
@@ -38,6 +45,7 @@ export function cleanCfg(v: Partial<BillingCfg> | null | undefined, base: Billin
   const pp = String(x.promptpay ?? '').replace(/[^0-9]/g, '');
   return {
     enabled: Boolean(x.enabled),
+    promos: cleanPromos(x.promos),
     plans: { '1': round2(num(plans['1'], 0, 1e6, 0)), '6': round2(num(plans['6'], 0, 1e6, 0)), '12': round2(num(plans['12'], 0, 1e6, 0)) },
     cardFeePct: round2(num(x.cardFeePct, 0, 20, 0)),
     cardFeePayer: x.cardFeePayer === 'shop' ? 'shop' : 'customer',
@@ -51,9 +59,51 @@ export function cleanCfg(v: Partial<BillingCfg> | null | undefined, base: Billin
   };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export function cleanPromos(v: unknown): Promo[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 30).map((p, i) => {
+    const o = (p ?? {}) as Partial<Promo>;
+    return {
+      id: /^[A-Za-z0-9_-]{1,40}$/.test(String(o.id ?? '')) ? String(o.id) : `p${Date.now().toString(36)}${i}`,
+      name: String(o.name ?? '').trim().slice(0, 60) || 'โปรโมชันสมัครใหม่',
+      from: DAY.test(String(o.from ?? '')) ? String(o.from) : '',
+      to: DAY.test(String(o.to ?? '')) ? String(o.to) : '',
+      price: round2(num(o.price, 0, 1e6, 0)),
+      months: Math.round(num(o.months, 0, 36, 0)),
+    };
+  }).filter((p) => p.from && p.to && p.from <= p.to && p.price > 0 && p.months > 0);
+}
+
+/** Problems with the promo list (empty = fine): rounds may not overlap. */
+export function promoProblems(promos: Promo[]): string[] {
+  const out: string[] = [];
+  const s = [...promos].sort((a, b) => a.from.localeCompare(b.from));
+  for (let i = 1; i < s.length; i++) if (s[i].from <= s[i - 1].to) out.push(`ช่วงสมัครของ "${s[i - 1].name}" กับ "${s[i].name}" ซ้อนกัน`);
+  return out;
+}
+
+/** Bangkok calendar date (YYYY-MM-DD) of an ISO time. */
+export const bkkDay = (iso: string) => new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 10);
+
+export interface PromoState { promo: AccountPromo; started: boolean; active: boolean; until: string | null }
+/** The promo that applies to an account.
+ *  base = when the next paid period would start. Not started yet: the round of the sign-up date. */
+export function promoState(cfg: BillingCfg, signupAt: string | null | undefined, snap: AccountPromo | null | undefined, base: string): PromoState | null {
+  if (snap?.until) return { promo: snap, started: true, active: Date.parse(base) < Date.parse(snap.until), until: snap.until };
+  if (!signupAt) return null;
+  const d = bkkDay(signupAt);
+  const p = cfg.promos.find((x) => x.from <= d && d <= x.to);
+  return p ? { promo: { id: p.id, name: p.name, price: p.price, months: p.months }, started: false, active: true, until: null } : null;
+}
+
+/** Price of a plan for this account: the promo price on the monthly plan while the promo runs. */
+export const planPrice = (cfg: BillingCfg, months: PlanKey, st: PromoState | null) =>
+  months === '1' && st?.active ? st.promo.price : round2(cfg.plans[months] ?? 0);
+
 /** What the customer pays. Card fee is added only when the customer pays it; QR has no fee. */
-export function quote(cfg: BillingCfg, months: PlanKey, method: 'card' | 'qr') {
-  const price = round2(cfg.plans[months] ?? 0);
+export function quote(cfg: BillingCfg, months: PlanKey, method: 'card' | 'qr', st: PromoState | null = null) {
+  const price = planPrice(cfg, months, st);
   const fee = method === 'card' ? round2(price * cfg.cardFeePct / 100) : 0;
   const amount = method === 'card' && cfg.cardFeePayer === 'customer' ? round2(price + fee) : price;
   return { price, fee, amount };
@@ -139,3 +189,26 @@ export const thaiDateTime = (iso: string | null | undefined) => iso
 export const thaiDay = (iso: string | null | undefined) => iso
   ? new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'Asia/Bangkok' }).format(new Date(iso))
   : '-';
+
+/** Auto-renew (monthly) with a promo: once the promo months are used up, switch the Stripe
+ *  subscription to the normal monthly price for the next charge. Safe to call many times. */
+export async function syncSubPrice(db: SupabaseClient, key: string, userId: string, subId: string) {
+  try {
+    const { data: prof } = await db.from('profiles').select('promo, paid_until').eq('user_id', userId).maybeSingle();
+    const snap = prof?.promo as AccountPromo | null;
+    if (!snap?.until || !prof?.paid_until) return;
+    const cfg = await loadCfg(db);
+    // The next charge pays for the period that starts at paid_until.
+    const st = promoState(cfg, null, snap, String(prof.paid_until));
+    const want = Math.round(quote(cfg, '1', 'card', st).amount * 100);
+    if (want < 2000) return;
+    const sub = await stripe<{ items: { data: { id: string; price: { unit_amount: number; product: string; recurring?: { interval: string; interval_count: number } } }[] } }>(
+      key, 'GET', `/subscriptions/${subId}`);
+    const it = sub.items?.data?.[0];
+    if (!it || it.price.recurring?.interval !== 'month' || it.price.recurring.interval_count !== 1 || it.price.unit_amount === want) return;
+    await stripe(key, 'POST', `/subscriptions/${subId}`, {
+      items: [{ id: it.id, price_data: { currency: 'thb', product: it.price.product, unit_amount: want, recurring: { interval: 'month', interval_count: 1 } } }],
+      proration_behavior: 'none',
+    });
+  } catch (e) { console.error('syncSubPrice', e); }
+}

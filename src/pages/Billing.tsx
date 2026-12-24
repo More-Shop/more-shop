@@ -18,8 +18,10 @@ interface Payment {
   id: string; method: 'card' | 'auto' | 'qr' | 'admin'; months: number; price: number; fee: number; amount: number;
   status: string; period_from: string | null; period_to: string | null; created_at: string; paid_at: string | null; note: string | null;
 }
+interface PromoInfo { name: string; price: number; months: number; started: boolean; active: boolean; until: string | null; normal: number }
 interface Info {
-  cfg: { enabled: boolean; plans: Record<Plan, number>; cardFeePct: number; cardFeePayer: 'customer' | 'shop'; promptpay: string; promptpayName: string; graceDays: number };
+  promo?: PromoInfo | null;
+  cfg: { enabled: boolean; plans: Record<Plan, number>; normalPlans?: Record<Plan, number>; cardFeePct: number; cardFeePayer: 'customer' | 'shop'; promptpay: string; promptpayName: string; graceDays: number };
   card: boolean;
   me: BillingState | null;
   payments: Payment[];
@@ -52,6 +54,24 @@ async function shrink(file: File): Promise<string> {
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bmp, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.85);
+}
+
+/** โปรโมชันสมัครใหม่ของบัญชีนี้: ราคา จำนวนเดือน และเมื่อไรกลับเป็นราคาปกติ */
+function PromoCard({ p }: { p: PromoInfo }) {
+  if (!p.active) {
+    return <div className="card p-4 text-sm text-slate-600">โปรโมชัน “{p.name}” ใช้ครบ {p.months} เดือนแล้ว{p.until ? ` (ถึง ${thaiDate(p.until, 'long')})` : ''} — ตอนนี้เป็นราคาปกติ {baht(p.normal)} / เดือน</div>;
+  }
+  return (
+    <div className="card border-brand-200 bg-brand-50 p-4 text-sm">
+      <div className="font-bold text-brand-700">🎉 {p.name}: รายเดือนเพียง {baht(p.price)} / เดือน</div>
+      <div className="text-slate-600">
+        {p.started
+          ? `ได้ราคาโปรถึงวันที่ ${thaiDate(p.until, 'long')} หลังจากนั้นเป็นราคาปกติ ${baht(p.normal)} / เดือน`
+          : `นาน ${p.months} เดือน นับจากวันที่ชำระครั้งแรก หลังจากนั้นเป็นราคาปกติ ${baht(p.normal)} / เดือน`}
+      </div>
+      <div className="mt-1 text-xs text-slate-500">ราคาโปรใช้กับแพ็กเกจรายเดือนเท่านั้น</div>
+    </div>
+  );
 }
 
 /** สถานะค่าบริการ: บอกว่าใช้ได้ถึงวันไหน และถ้าใกล้ครบ / เลยกำหนด ให้ทำอะไร */
@@ -177,7 +197,8 @@ export default function Billing({ full = false }: { full?: boolean }) {
     }
     if (!cfg.enabled) return <div className="card p-5 text-sm text-slate-600">ตอนนี้ยังไม่มีการเก็บค่าบริการ ใช้งานได้ตามปกติ</div>;
     if (!plans.length) return <div className="card p-5 text-sm text-slate-600">ผู้ดูแลระบบยังไม่ได้ตั้งราคาค่าบริการ — ติดต่อผู้ดูแลระบบ</div>;
-    const m1 = cfg.plans['1'];
+    const m1 = cfg.normalPlans?.['1'] ?? cfg.plans['1'];
+    const promoOn = Boolean(data?.promo?.active);
     return (
       <>
         {done && (
@@ -187,6 +208,7 @@ export default function Billing({ full = false }: { full?: boolean }) {
           </div>
         )}
         <StatusCard me={me} pending={pending} />
+        {data?.promo && <PromoCard p={data.promo} />}
 
         <section className="card p-5">
           <h2 className="text-lg font-bold">1. เลือกแพ็กเกจ</h2>
@@ -200,8 +222,10 @@ export default function Billing({ full = false }: { full?: boolean }) {
                   className={`relative rounded-2xl border-2 p-4 text-left transition ${on ? 'border-brand-600 bg-brand-50' : 'border-slate-200 hover:border-slate-300'}`}>
                   {on && <CheckCircle2 className="absolute right-3 top-3 h-5 w-5 text-brand-600" />}
                   <div className="font-semibold text-slate-700">{PLAN_LABEL[p]}</div>
+                  {p === '1' && promoOn && price < m1 && <div className="text-sm text-slate-400 line-through">{baht(m1)}</div>}
                   <div className="mt-1 text-2xl font-bold">{baht(price)}</div>
                   <div className="text-xs text-slate-500">{p === '1' ? 'ต่อเดือน' : `เฉลี่ย ${baht(r2(per))} / เดือน`}</div>
+                  {p === '1' && promoOn && <span className="badge mt-2 bg-brand-100 text-brand-700">🎉 ราคาโปรโมชัน</span>}
                   {save > 0 && <span className="badge mt-2 bg-green-100 text-green-700">ประหยัด {save}%</span>}
                 </button>
               );
@@ -228,6 +252,9 @@ export default function Billing({ full = false }: { full?: boolean }) {
               );
             })}
           </div>
+          {method === 'auto' && pick === '1' && promoOn && data?.promo && (
+            <p className="mt-2 text-sm text-slate-600">ตัดบัตรราคาโปร {baht(data.promo.price)} จนครบ {data.promo.months} เดือน แล้วตัดราคาปกติ {baht(data.promo.normal)} / เดือน ให้เอง</p>
+          )}
           {me?.auto && method === 'auto' && <p className="mt-2 text-sm text-amber-700">ตั้งตัดบัตรอัตโนมัติไว้แล้ว — ถ้าต้องการเปลี่ยนแพ็กเกจ ให้ยกเลิกของเดิมด้านล่างก่อน</p>}
         </section>
 
@@ -235,7 +262,7 @@ export default function Billing({ full = false }: { full?: boolean }) {
           <section className="card p-5">
             <h2 className="text-lg font-bold">3. ชำระเงิน</h2>
             <dl className="mt-3 space-y-1 rounded-xl bg-slate-50 p-4 text-sm">
-              <div className="flex justify-between"><dt>ค่าบริการ{PLAN_LABEL[pick]}</dt><dd>{baht(q.price)}</dd></div>
+              <div className="flex justify-between"><dt>ค่าบริการ{PLAN_LABEL[pick]}{pick === '1' && promoOn ? ` (${data?.promo?.name})` : ''}</dt><dd>{baht(q.price)}</dd></div>
               {method !== 'qr' && cfg.cardFeePct > 0 && (cfg.cardFeePayer === 'customer'
                 ? <div className="flex justify-between"><dt>ค่าธรรมเนียมบัตร {cfg.cardFeePct}%</dt><dd>{baht(q.fee)}</dd></div>
                 : <div className="text-xs text-slate-500">ไม่มีค่าธรรมเนียมบัตรเพิ่ม (ร้านรับผิดชอบให้)</div>)}
