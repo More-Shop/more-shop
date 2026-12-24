@@ -44,6 +44,7 @@ export const emptyStoreForm: StoreFormValues = {
   drive_folder_id: '', drive_upload_url: '',
 };
 
+const randomSlug = () => `shop-${Math.floor(10000 + Math.random() * 90000)}`;
 const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 function Section({ title, desc, children, locked }: { title: string; desc?: string; children: ReactNode; locked?: string }) {
@@ -90,16 +91,23 @@ export default function StoreForm({ initial, onSubmit, submitLabel, savedStore, 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(v.slug)) { setError('รหัสร้าน (URL) ใช้ a-z, 0-9 และ - อย่างน้อย 2 ตัวอักษร'); return; }
+    const autoSlug = !storeId && !v.slug;  // new store with no code: the system picks one
+    if (!autoSlug && !/^[a-z0-9][a-z0-9-]{1,39}$/.test(v.slug)) { setError('รหัสร้าน (URL) ใช้ a-z, 0-9 และ - อย่างน้อย 2 ตัวอักษร'); return; }
     if (v.tax_id && !/^\d{13}$/.test(v.tax_id)) { setError('เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก'); return; }
     if (v.vat_registered && !v.tax_id) { setError('ร้านที่จด VAT ต้องกรอกเลขประจำตัวผู้เสียภาษี'); return; }
     if (driveInput.trim() && !v.drive_folder_id) { setError('ลิงก์โฟลเดอร์ Google Drive ไม่ถูกต้อง — คัดลอกลิงก์จากแถบที่อยู่ตอนเปิดโฟลเดอร์'); return; }
     if (v.drive_upload_url && !v.drive_upload_url.startsWith('https://script.google.com/')) { setError('ลิงก์ Apps Script ต้องขึ้นต้นด้วย https://script.google.com/'); return; }
     setBusy(true);
-    try { await onSubmit({ ...v, logo_url: displayableImageUrl(v.logo_url) }, { logoFile: pendingLogo }); }
-    catch (err) {
+    const isDup = (m: string) => m.includes('stores_slug_key') || m.includes('duplicate');
+    try {
+      for (let i = 0; ; i++) {
+        const slug = autoSlug ? randomSlug() : v.slug;
+        try { await onSubmit({ ...v, slug, logo_url: displayableImageUrl(v.logo_url) }, { logoFile: pendingLogo }); break; }
+        catch (err) { if (!(autoSlug && i < 5 && isDup((err as Error).message))) throw err; }
+      }
+    } catch (err) {
       const m = (err as Error).message;
-      setError(m.includes('stores_slug_key') || m.includes('duplicate') ? 'รหัสร้าน (URL) นี้ถูกใช้แล้ว กรุณาเปลี่ยน' : m);
+      setError(isDup(m) ? 'รหัสร้าน (URL) นี้ถูกใช้แล้ว กรุณาเปลี่ยน' : m);
     } finally { setBusy(false); }
   }
 
@@ -120,11 +128,14 @@ export default function StoreForm({ initial, onSubmit, submitLabel, savedStore, 
         <Field label="ชื่อร้าน *">
           <input className="input" required value={v.name} onChange={(e) => {
             set('name', e.target.value);
-            if (!slugTouched) set('slug', slugify(e.target.value));
+            if (!slugTouched) { const g = slugify(e.target.value); set('slug', g.length >= 2 ? g : ''); }
           }} placeholder="More Shop" />
         </Field>
-        <Field label="รหัสร้านสำหรับลิงก์ (URL) *" hint="ภาษาอังกฤษตัวเล็ก/ตัวเลข/ขีด เช่น more-shop">
-          <input className="input" required value={v.slug} onChange={(e) => { setSlugTouched(true); set('slug', slugify(e.target.value)); }} placeholder="more-shop" />
+        <Field label={storeId ? 'รหัสร้านสำหรับลิงก์ (URL) *' : 'รหัสร้านสำหรับลิงก์ (URL) — ไม่บังคับ'}
+          hint={storeId
+            ? 'ภาษาอังกฤษตัวเล็ก/ตัวเลข/ขีด — ถ้าเปลี่ยน QR โต๊ะและลิงก์เดิมจะใช้ไม่ได้ ต้องพิมพ์ QR ใหม่'
+            : v.slug ? 'ภาษาอังกฤษตัวเล็ก/ตัวเลข/ขีด เช่น more-shop' : 'เว้นว่างได้ ระบบจะตั้งรหัสให้เอง (เช่น shop-48213) เปลี่ยนภายหลังได้ที่หน้าตั้งค่าร้าน'}>
+          <input className="input" required={Boolean(storeId)} value={v.slug} onChange={(e) => { setSlugTouched(true); set('slug', slugify(e.target.value)); }} placeholder={storeId ? "more-shop" : "เว้นว่างได้"} />
         </Field>
         <Field label="เบอร์โทรร้าน"><input className="input" type="tel" value={v.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
         <Field label="อีเมลร้าน" hint="อีเมลติดต่อของร้านนี้ (แยกจากร้านอื่น)"><input className="input" type="email" value={v.email} onChange={(e) => set('email', e.target.value)} /></Field>

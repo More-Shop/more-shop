@@ -33,7 +33,7 @@ export default function NewStore() {
           }
           await reload();
           selectStore(store.id);
-          toast.ok(`สร้างร้าน ${store.name} เรียบร้อย`);
+          toast.ok(`สร้างร้าน ${store.name} เรียบร้อย · รหัสร้าน ${store.slug}`);
           navigate('/');
         }}
       />
