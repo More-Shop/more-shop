@@ -56,15 +56,15 @@ export default function Layout() {
   const sidebar = (
     <div className="flex h-full flex-col">
       <button className="flex items-center gap-3 border-b border-slate-100 px-4 py-4 text-left hover:bg-slate-50"
-        onClick={() => { selectStore(null); navigate('/'); }} title="เปลี่ยนร้าน">
+        onClick={() => { selectStore(null); navigate('/'); }} title="ร้านทั้งหมด / เพิ่มร้านใหม่">
         {store.logo_url
           ? <img src={store.logo_url} alt="" className="h-10 w-10 rounded-xl object-cover" />
           : <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white">{store.name.slice(0, 1)}</div>}
         <div className="min-w-0 flex-1">
           <div className="truncate font-bold text-slate-900">{store.name}</div>
-          <div className="text-xs text-slate-500">{ROLE_LABEL[role]}{memberships.length > 1 ? ' · เปลี่ยนร้าน' : ''}</div>
+          <div className="text-xs text-slate-500">{ROLE_LABEL[role]} · {memberships.length > 1 ? 'เปลี่ยน / เพิ่มร้าน' : 'เพิ่มร้านใหม่'}</div>
         </div>
-        {memberships.length > 1 && <ChevronDown className="h-4 w-4 text-slate-400" />}
+        <ChevronDown className="h-4 w-4 text-slate-400" />
       </button>
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
         {nav.map((n) => (
