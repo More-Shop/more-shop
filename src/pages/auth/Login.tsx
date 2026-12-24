@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { Store } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
@@ -52,7 +51,7 @@ export default function Login({ admin = false }: { admin?: boolean }) {
     <div className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-2">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg"><Store className="h-7 w-7" /></div>
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-16 w-16 rounded-2xl shadow-lg" />
           <h1 className="text-2xl font-bold text-slate-900">{APP_NAME}{admin && ' · ผู้ดูแลระบบ'}</h1>
           <p className="text-sm text-slate-500">ระบบจัดการร้าน · POS · บัญชี · จองโต๊ะ</p>
         </div>
