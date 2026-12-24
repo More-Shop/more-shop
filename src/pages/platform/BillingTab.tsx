@@ -16,7 +16,7 @@ interface StripeInfo { connected: boolean; account?: string; email?: string; liv
 interface UserRow {
   user_id: string; email: string; full_name: string | null; business_name: string | null; phone: string | null;
   status: string; created_at: string; paid_until: string | null; until: string | null; months: number | null;
-  auto: boolean; staff_only: boolean; stores: number;
+  auto: boolean; staff_only: boolean; stores: number; grace_until?: string | null;
   promo: { id: string; name: string; price: number; months: number; start?: string; until?: string } | null;
 }
 interface Pay {
@@ -33,8 +33,9 @@ function stateOf(u: UserRow, cfg: Cfg) {
   if (!cfg.enabled) return { k: 'off', label: '—', cls: 'bg-slate-100 text-slate-500' };
   if (u.staff_only) return { k: 'staff', label: 'พนักงาน (ไม่ต้องจ่าย)', cls: 'bg-slate-100 text-slate-600' };
   const until = u.until ? Date.parse(u.until) : 0;
-  const grace = until + cfg.graceDays * 86400_000;
+  const grace = u.grace_until ? Date.parse(u.grace_until) : until + cfg.graceDays * 86400_000;
   const now = Date.now();
+  if (now >= grace && !u.paid_until && grace === until) return { k: 'blocked', label: '⏳ สมัครใหม่ · รอชำระครั้งแรก', cls: 'bg-amber-100 text-amber-700' };
   if (now >= grace) return { k: 'blocked', label: '✕ ปิดแล้ว (ค้างชำระ)', cls: 'bg-red-100 text-red-700' };
   if (now >= until) return { k: 'grace', label: '⚠ ถึงกำหนดชำระ', cls: 'bg-red-100 text-red-700' };
   if (now >= until - cfg.remindDays * 86400_000) return { k: 'soon', label: '⏳ ใกล้ครบกำหนด', cls: 'bg-amber-100 text-amber-700' };

@@ -77,9 +77,13 @@ function PromoCard({ p }: { p: PromoInfo }) {
   );
 }
 
+const STAFF_HINT = 'ถ้าคุณเป็นพนักงาน ไม่ต้องชำระ — ให้เจ้าของร้านเพิ่มอีเมลของคุณในหน้า “พนักงาน”';
+
 /** สถานะค่าบริการ: บอกว่าใช้ได้ถึงวันไหน และถ้าใกล้ครบ / เลยกำหนด ให้ทำอะไร */
-function StatusCard({ me, pending }: { me: BillingState | null; pending: boolean }) {
+function StatusCard({ me, pending: pend }: { me: BillingState | null; pending: boolean }) {
   if (!me || me.state === 'off') return null;
+  // บัญชีสมัครใหม่ที่ยังไม่เคยชำระ (ไม่มีวันผ่อนผัน): ใช้ข้อความ "เริ่มใช้งาน" แทน "ปิดการใช้งาน"
+  const pending = pend || (!me.paid && !!me.until && me.until === me.grace_until);
   const s = me.state;
   if (pending && s !== 'blocked' && isNativeApp) {
     return <div className="card border-brand-200 bg-brand-50 p-4 text-sm"><b>บัญชียังไม่เปิดใช้งาน</b>
@@ -94,8 +98,10 @@ function StatusCard({ me, pending }: { me: BillingState | null; pending: boolean
     soon: ['border-amber-200 bg-amber-50', 'text-amber-600', isNativeApp ? 'ใกล้ครบกำหนดการใช้งาน' : 'ใกล้ถึงวันชำระค่าบริการ', isNativeApp ? `ใช้งานได้ถึงวันที่ ${thaiDate(me.until, 'long')}` : `ครบกำหนดวันที่ ${thaiDate(me.until, 'long')} — ชำระล่วงหน้าได้เลย วันใช้งานจะต่อจากวันเดิม`],
     grace: ['border-red-200 bg-red-50', 'text-red-600', isNativeApp ? 'ครบกำหนดการใช้งานแล้ว' : 'ถึงกำหนดชำระค่าบริการแล้ว', isNativeApp ? `ยังใช้งานได้ถึง ${thaiDateTime(me.grace_until)}` : `ยังใช้งานได้ถึง ${thaiDateTime(me.grace_until)} — ถ้ายังไม่ชำระ ระบบจะปิดการใช้งาน`],
     blocked: isNativeApp
-      ? ['border-red-300 bg-red-50', 'text-red-600', pending ? 'บัญชียังไม่เปิดใช้งาน' : 'บัญชีหมดอายุการใช้งาน', 'ข้อมูลร้านทั้งหมดยังอยู่ครบ']
-      : ['border-red-300 bg-red-50', 'text-red-600', pending ? 'ชำระค่าบริการเพื่อเริ่มใช้งาน' : 'ปิดการใช้งานชั่วคราว — ยังไม่ได้ชำระค่าบริการ', 'ชำระเสร็จ ระบบเปิดให้ใช้งานต่อได้ทันที ข้อมูลร้านทั้งหมดยังอยู่ครบ'],
+      ? ['border-red-300 bg-red-50', 'text-red-600', pending ? 'บัญชียังไม่เปิดใช้งาน' : 'บัญชีหมดอายุการใช้งาน', pending ? STAFF_HINT : 'ข้อมูลร้านทั้งหมดยังอยู่ครบ']
+      : pending
+        ? ['border-brand-200 bg-brand-50', 'text-brand-600', 'ชำระค่าบริการเพื่อเริ่มใช้งาน', `ชำระเสร็จ บัญชีเปิดใช้งานและสร้างร้านได้ทันที · ${STAFF_HINT}`]
+        : ['border-red-300 bg-red-50', 'text-red-600', 'ปิดการใช้งานชั่วคราว — ยังไม่ได้ชำระค่าบริการ', 'ชำระเสร็จ ระบบเปิดให้ใช้งานต่อได้ทันที ข้อมูลร้านทั้งหมดยังอยู่ครบ'],
   }[s];
   const Icon = s === 'ok' ? ShieldCheck : AlertTriangle;
   return (
