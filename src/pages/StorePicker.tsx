@@ -9,6 +9,7 @@ import { ROLE_LABEL } from '@/components/Layout';
 import { useEffect } from 'react';
 import { billOf, useAccount } from '@/lib/account';
 import { isNativeApp } from '@/lib/native';
+import { userLabel } from '@/lib/lineUser';
 
 export default function StorePicker() {
   const { user } = useAuth();
@@ -27,7 +28,7 @@ export default function StorePicker() {
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">{APP_NAME}</h1>
-          <p className="text-sm text-slate-500">{user?.email}</p>
+          <p className="text-sm text-slate-500">{userLabel(user)}</p>
         </div>
         <div className="flex gap-1">
           <Link to="/account" className="btn-ghost"><UserCog className="h-4 w-4" /> บัญชี</Link>

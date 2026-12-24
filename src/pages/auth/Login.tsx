@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { platformLineApp } from '@/lib/liff';
+import { loginEmail } from '@/lib/lineUser';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME, publicBaseUrl } from '@/lib/config';
@@ -29,7 +30,7 @@ export default function Login({ admin = false }: { admin?: boolean }) {
     setBusy(true); setError(null); setInfo(null);
     try {
       if (mode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password });
         if (error) throw error;
       } else if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({
@@ -37,6 +38,8 @@ export default function Login({ admin = false }: { admin?: boolean }) {
         });
         if (error) throw error;
         if (!data.session) setInfo('สมัครเรียบร้อย — กรุณายืนยันอีเมลจากกล่องจดหมาย จากนั้นรอผู้ดูแลระบบอนุมัติบัญชี');
+      } else if (!email.includes('@')) {
+        throw new Error('บัญชีพนักงาน (ชื่อผู้ใช้) — ให้เจ้าของร้านตั้งรหัสผ่านใหม่ให้ที่เมนู “พนักงาน”');
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: backUrl(),
@@ -46,7 +49,7 @@ export default function Login({ admin = false }: { admin?: boolean }) {
       }
     } catch (err) {
       const m = (err as Error).message;
-      setError(m === 'Invalid login credentials' ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : m);
+      setError(m === 'Invalid login credentials' ? (email.includes('@') ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง') : m);
     } finally {
       setBusy(false);
     }
@@ -76,9 +79,13 @@ export default function Login({ admin = false }: { admin?: boolean }) {
               <div className="flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />หรือใช้อีเมล<span className="h-px flex-1 bg-slate-200" /></div>
             </>
           )}
-          <Field label="อีเมล">
-            <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
+          {mode === 'login' && !admin
+            ? <Field label="อีเมล หรือ ชื่อผู้ใช้พนักงาน" hint="พนักงานใช้ชื่อผู้ใช้ที่เจ้าของร้านสร้างให้">
+                <input className="input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
+              </Field>
+            : <Field label="อีเมล">
+                <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              </Field>}
           {mode === 'signup' && <>
             <Field label="ชื่อ-นามสกุล"><input className="input" required value={profile.full_name} onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} /></Field>
             <Field label="เบอร์โทรศัพท์"><input className="input" type="tel" required value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} /></Field>
@@ -99,7 +106,7 @@ export default function Login({ admin = false }: { admin?: boolean }) {
             {mode === 'login' && <button type="button" className="text-slate-500 hover:underline" onClick={() => setMode('forgot')}>ลืมรหัสผ่าน</button>}
           </div>
         </form>
-        <p className="mt-4 text-center text-xs text-slate-400">แต่ละร้านใช้อีเมลและข้อมูลแยกกัน — เจ้าของร้านสามารถเพิ่มพนักงานด้วยอีเมลของพนักงานเอง</p>
+        <p className="mt-4 text-center text-xs text-slate-400">พนักงานไม่ต้องสมัครเอง — เจ้าของร้านสร้างชื่อผู้ใช้และรหัสผ่านให้ที่เมนู “พนักงาน”</p>
         {!admin && <p className="mt-2 text-center text-xs"><a className="text-slate-500 underline" href={`${publicBaseUrl()}#/privacy`} target="_blank" rel="noreferrer">นโยบายความเป็นส่วนตัว</a></p>}
       </div>
     </div>

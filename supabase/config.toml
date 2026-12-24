@@ -24,3 +24,6 @@ verify_jwt = false
 
 [functions.line-push]
 verify_jwt = false
+
+[functions.staff-account]
+verify_jwt = false
