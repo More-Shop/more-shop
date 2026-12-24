@@ -55,17 +55,24 @@ export default function Layout() {
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <button className="flex items-center gap-3 border-b border-slate-100 px-4 py-4 text-left hover:bg-slate-50"
-        onClick={() => navigate('/stores')} title="ร้านทั้งหมด / เพิ่มร้านใหม่">
-        {store.logo_url
-          ? <img src={store.logo_url} alt="" className="h-10 w-10 rounded-xl object-cover" />
-          : <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white">{store.name.slice(0, 1)}</div>}
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-bold text-slate-900">{store.name}</div>
-          <div className="text-xs text-slate-500">{ROLE_LABEL[role]} · {memberships.length > 1 ? 'เปลี่ยน / เพิ่มร้าน' : 'เพิ่มร้านใหม่'}</div>
-        </div>
-        <ChevronDown className="h-4 w-4 text-slate-400" />
-      </button>
+      {(() => {
+        // เจ้าของร้าน: แตะเพื่อดูร้านทั้งหมด / เพิ่มร้าน · พนักงาน: เปลี่ยนร้านได้เฉพาะเมื่ออยู่หลายร้าน (ไม่มีปุ่มเพิ่มร้าน)
+        const canSwitch = role === 'owner' || memberships.length > 1;
+        const inner = <>
+          {store.logo_url
+            ? <img src={store.logo_url} alt="" className="h-10 w-10 rounded-xl object-cover" />
+            : <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white">{store.name.slice(0, 1)}</div>}
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-bold text-slate-900">{store.name}</div>
+            <div className="text-xs text-slate-500">{ROLE_LABEL[role]}{canSwitch ? (role === 'owner' ? ' · ร้านทั้งหมด' : ' · เปลี่ยนร้าน') : ''}</div>
+          </div>
+          {canSwitch && <ChevronDown className="h-4 w-4 text-slate-400" />}
+        </>;
+        return canSwitch
+          ? <button className="flex items-center gap-3 border-b border-slate-100 px-4 py-4 text-left hover:bg-slate-50"
+              onClick={() => navigate('/stores')} title={role === 'owner' ? 'ร้านทั้งหมด' : 'เปลี่ยนร้าน'}>{inner}</button>
+          : <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-4">{inner}</div>;
+      })()}
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={() => setOpen(false)}

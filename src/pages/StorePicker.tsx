@@ -14,6 +14,8 @@ export default function StorePicker() {
   const { user } = useAuth();
   const { memberships, selectStore, store: current } = useStore();
   const navigate = useNavigate();
+  // พนักงาน (ไม่ได้เป็นเจ้าของร้านไหน) ไม่เห็นปุ่มเพิ่มร้าน · คนที่ยังไม่มีร้านเห็นเสมอ
+  const mayAdd = memberships.length === 0 || memberships.some((m) => m.role === 'owner');
   const pick = (id: string) => { selectStore(id); navigate('/'); };
   const { billing, isAdmin } = useAccount();
   const billOn = Boolean(!isAdmin && billing?.enabled && billing.state !== 'off');
@@ -62,9 +64,9 @@ export default function StorePicker() {
             <p className="text-sm">สร้างร้านใหม่ หรือให้เจ้าของร้านเพิ่มอีเมลของคุณเป็นพนักงาน</p>
           </div>
         )}
-        {canCreate
+        {mayAdd && (canCreate
           ? <Link to="/new-store" className="btn-primary w-full py-3"><Plus className="h-5 w-5" /> เพิ่มร้านใหม่{billOn && (billing?.credits ?? 0) > 0 ? ` (ชำระแล้ว ${billing!.credits} ร้าน)` : ''}</Link>
-          : <Link to="/billing?store=new" className="btn-primary w-full py-3"><Plus className="h-5 w-5" /> {isNativeApp ? 'เพิ่มร้านใหม่' : 'เพิ่มร้านใหม่ (ชำระค่าบริการก่อน)'}</Link>}
+          : <Link to="/billing?store=new" className="btn-primary w-full py-3"><Plus className="h-5 w-5" /> {isNativeApp ? 'เพิ่มร้านใหม่' : 'เพิ่มร้านใหม่ (ชำระค่าบริการก่อน)'}</Link>)}
       </div>
     </div>
   );
