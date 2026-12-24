@@ -137,7 +137,7 @@ export default function Staff() {
             const me = m.user_id === user?.id;
             return (
               <div key={m.user_id} className="flex flex-wrap items-center gap-3 p-4">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 w-full sm:w-auto sm:flex-1">
                   <div className="truncate font-semibold">{m.name || (staffMade ? staffUsername(m.email) : m.email)}{me && <span className="ml-2 text-xs text-slate-400">(คุณ)</span>}</div>
                   <div className="truncate text-xs text-slate-500">
                     {staffMade ? <>ชื่อผู้ใช้ <b className="text-slate-700">{staffUsername(m.email)}</b></> : me ? userLabel(user) : m.email} · เพิ่มเมื่อ {thaiDate(m.created_at)}
