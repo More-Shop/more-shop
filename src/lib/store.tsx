@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase, must } from './supabase';
 import { useAuth } from './auth';
 import { useAccount } from './account';
@@ -33,6 +33,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try { return localStorage.getItem(KEY); } catch { return null; }
   });
   const [loading, setLoading] = useState(true);
+  const loadedFor = useRef<string | null>(null);
   const [defaults, setDefaults] = useState<FeatureMap>({});
   useEffect(() => {
     if (!user) return;
@@ -40,8 +41,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const reload = useCallback(async () => {
-    if (!user) { setMemberships([]); setAdminStore(null); setLoading(false); return; }
-    setLoading(true);
+    if (!user) { loadedFor.current = null; setMemberships([]); setAdminStore(null); setLoading(false); return; }
+    // Only the first load for a person shows the loading screen; later reloads keep the page
+    // (and any half-filled form) on screen.
+    if (loadedFor.current !== user.id) setLoading(true);
     try {
       const rows = must(await supabase.from('store_members').select('role, store:stores(*)').eq('user_id', user.id));
       const ms = (rows as unknown as Membership[]).filter((r) => r.store)
@@ -54,6 +57,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       } else {
         setAdminStore(null);
       }
+      loadedFor.current = user.id;
     } finally {
       setLoading(false);
     }

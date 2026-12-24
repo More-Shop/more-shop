@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import { useAuth } from './auth';
 
@@ -50,7 +50,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setState({ status: d.status, isAdmin: d.is_admin, fullName: d.full_name, adminNote: d.admin_note, billing: d.billing ?? null, loading: false });
   }, [user]);
 
-  useEffect(() => { setState((s) => ({ ...s, loading: true })); void reload(); }, [reload]);
+  // Show the loading screen only when a different person signs in, not on a background re-check.
+  const loadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const id = user?.id ?? null;
+    if (loadedFor.current !== id) { loadedFor.current = id; setState((s) => ({ ...s, loading: true })); }
+    void reload();
+  }, [reload, user]);
 
   return <Ctx.Provider value={{ ...state, reload }}>{children}</Ctx.Provider>;
 }
