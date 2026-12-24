@@ -313,3 +313,10 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.billing_notice_list() from public, anon, authenticated;
 grant execute on function public.billing_notice_list() to service_role;
+
+-- Edge functions (service role) read a store's billing status.
+grant execute on function public.store_billing_json(uuid, text) to service_role;
+grant execute on function public.store_billing_until(uuid) to service_role;
+grant execute on function public.store_grace_until(uuid) to service_role;
+grant execute on function public.billing_credits(uuid) to service_role;
+grant execute on function public.billing_free_open(uuid) to service_role;
