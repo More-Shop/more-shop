@@ -70,6 +70,8 @@ function StaffArea() {
   return (
     <Routes>
       <Route path="/new-store" element={<NewStore />} />
+      {/* ร้านทั้งหมด / เพิ่มร้าน — เปิดได้แม้มีร้านเดียว (ร้านเดียวระบบเลือกให้อัตโนมัติ) */}
+      <Route path="/stores" element={<StorePicker />} />
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="pos" element={<Pos />} />

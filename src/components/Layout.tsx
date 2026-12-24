@@ -56,7 +56,7 @@ export default function Layout() {
   const sidebar = (
     <div className="flex h-full flex-col">
       <button className="flex items-center gap-3 border-b border-slate-100 px-4 py-4 text-left hover:bg-slate-50"
-        onClick={() => { selectStore(null); navigate('/'); }} title="ร้านทั้งหมด / เพิ่มร้านใหม่">
+        onClick={() => navigate('/stores')} title="ร้านทั้งหมด / เพิ่มร้านใหม่">
         {store.logo_url
           ? <img src={store.logo_url} alt="" className="h-10 w-10 rounded-xl object-cover" />
           : <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white">{store.name.slice(0, 1)}</div>}

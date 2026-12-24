@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom';
-import { ChevronRight, LogOut, Plus, Store as StoreIcon, UserCog } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ChevronRight, LogOut, Plus, Store as StoreIcon, UserCog } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { useStore } from '@/lib/store';
@@ -12,7 +12,9 @@ import { isNativeApp } from '@/lib/native';
 
 export default function StorePicker() {
   const { user } = useAuth();
-  const { memberships, selectStore } = useStore();
+  const { memberships, selectStore, store: current } = useStore();
+  const navigate = useNavigate();
+  const pick = (id: string) => { selectStore(id); navigate('/'); };
   const { billing, isAdmin } = useAccount();
   const billOn = Boolean(!isAdmin && billing?.enabled && billing.state !== 'off');
   const canCreate = !billOn || Boolean(billing?.can_create);
@@ -30,10 +32,11 @@ export default function StorePicker() {
           <button className="btn-ghost" onClick={() => supabase.auth.signOut()}><LogOut className="h-4 w-4" /> ออก</button>
         </div>
       </div>
+      {current && <Link to="/" className="btn-ghost -ml-2 mb-3"><ArrowLeft className="h-4 w-4" /> กลับไปที่ {current.name}</Link>}
       <h2 className="mb-3 font-semibold text-slate-700">เลือกร้าน</h2>
       <div className="space-y-2">
         {memberships.map(({ store, role }) => (
-          <button key={store.id} onClick={() => selectStore(store.id)}
+          <button key={store.id} onClick={() => pick(store.id)}
             className="card flex w-full items-center gap-4 p-4 text-left transition hover:border-brand-500">
             {store.logo_url
               ? <img src={store.logo_url} alt="" className="h-12 w-12 rounded-xl object-cover" />
