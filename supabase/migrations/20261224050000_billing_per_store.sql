@@ -114,10 +114,12 @@ begin
 end $$;
 
 -- Store owners / managers edit the store row, but never its billing fields.
+-- Invoker trigger: current_user is 'authenticated' only for a user's own statement;
+-- inside SECURITY DEFINER functions (billing_apply, admin RPCs) it is the owner, so they may write.
 create or replace function public.stores_billing_protect()
-returns trigger language plpgsql security definer set search_path = '' as $$
+returns trigger language plpgsql security invoker set search_path = '' as $$
 begin
-  if auth.uid() is not null and not public.is_platform_admin() then
+  if current_user in ('authenticated', 'anon') and not public.is_platform_admin() then
     new.paid_until := old.paid_until; new.free_until := old.free_until; new.billing_months := old.billing_months;
     new.promo := old.promo; new.stripe_sub := old.stripe_sub; new.stripe_sub_status := old.stripe_sub_status;
   end if;
@@ -320,3 +322,6 @@ grant execute on function public.store_billing_until(uuid) to service_role;
 grant execute on function public.store_grace_until(uuid) to service_role;
 grant execute on function public.billing_credits(uuid) to service_role;
 grant execute on function public.billing_free_open(uuid) to service_role;
+-- Signed-in users never call the store helpers directly (is_member etc. run them as owner).
+revoke execute on function public.store_billing_until(uuid) from authenticated;
+revoke execute on function public.store_grace_until(uuid) from authenticated;
