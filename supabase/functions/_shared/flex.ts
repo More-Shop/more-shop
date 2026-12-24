@@ -11,6 +11,7 @@ export interface CardOpts {
   rows: CardRow[];
   note?: string;           // grey line at the bottom of the body
   button?: { label: string; uri: string } | null;
+  hero?: { url: string; ratio?: string; uri?: string } | null;   // big picture under the header (e.g. a payment slip)
   altText: string;         // shown in the chat list / notification
 }
 
@@ -98,6 +99,10 @@ export function storeCard(store: CardStore, o: CardOpts): LineMessage {
         background: { type: 'linearGradient', angle: '180deg', startColor: CARD_THEME.bodyStart, endColor: CARD_THEME.bodyEnd },
       } : {}),
     },
+  };
+  if (o.hero) bubble.hero = {
+    type: 'image', url: o.hero.url, size: 'full', aspectRatio: o.hero.ratio ?? '4:3', aspectMode: 'fit', backgroundColor: '#F3F4F6',
+    ...(o.hero.uri ? { action: { type: 'uri', label: 'ดูรูป', uri: o.hero.uri } } : {}),
   };
   if (o.button) bubble.footer = {
     type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px',

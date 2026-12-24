@@ -2,7 +2,7 @@
 // ลบ: ร้านที่ผู้ใช้เป็นเจ้าของคนเดียว (+ รูปใน store-media), สลิปค่าบริการ, ยกเลิกตัดบัตรอัตโนมัติ, แล้วลบผู้ใช้
 // (ตารางอื่นผูกกับ auth.users แบบ on delete cascade / set null)
 import { adminClient, corsHeaders, json, userClient } from '../_shared/common.ts';
-import { getSecret, notifyAdmins, stripe } from '../_shared/billing.ts';
+import { adminCard, getSecret, notifyAdmins, nowBkk, stripe } from '../_shared/billing.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.46.1';
 
 const CONFIRM_WORD = 'ลบบัญชี';
@@ -64,7 +64,19 @@ Deno.serve(async (req) => {
     const { error: delErr } = await db.auth.admin.deleteUser(user.id);
     if (delErr) throw new Error(delErr.message);
 
-    await notifyAdmins(db, `🗑 More Shop: ผู้ใช้ลบบัญชีตัวเอง\n${prof?.full_name ?? ''}${prof?.business_name ? ` · ${prof.business_name}` : ''}\n${prof?.email ?? user.email ?? ''}${removed.length ? `\nลบร้าน: ${removed.join(', ')}` : ''}`).catch(() => undefined);
+    await notifyAdmins(db, adminCard({
+      icon: '🗑', title: 'ผู้ใช้ลบบัญชีตัวเอง',
+      status: { text: 'ลบข้อมูลเรียบร้อยแล้ว', color: '#374151', bg: '#E5E7EB' },
+      rows: [
+        { label: 'ชื่อ', value: prof?.full_name ?? '-' },
+        { label: 'ร้าน', value: prof?.business_name ?? '' },
+        { label: 'อีเมล', value: prof?.email ?? user.email ?? '' },
+        { label: 'ร้านที่ลบ', value: removed.join(', ') },
+        { label: 'เวลา', value: nowBkk() },
+      ],
+      button: null,
+      altText: `🗑 More Shop: ลบบัญชี · ${prof?.business_name || prof?.full_name || prof?.email || user.email || ''}`,
+    })).catch(() => undefined);
     return json({ ok: true, stores: removed });
   } catch (e) {
     return json({ error: (e as Error).message }, 500);

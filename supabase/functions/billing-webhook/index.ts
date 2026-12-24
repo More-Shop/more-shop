@@ -1,7 +1,7 @@
 // Stripe → More Shop ค่าบริการ. The endpoint is created by `billing` (admin_stripe_key);
 // every event is checked with the signing secret saved then.
 import { adminClient, json } from '../_shared/common.ts';
-import { getSecret, notifyAdmins, PLAN_LABEL, type PlanKey, stripe, syncSubPrice, thaiDay, verifyStripeSignature } from '../_shared/billing.ts';
+import { adminCard, getSecret, notifyAdmins, nowBkk, PLAN_LABEL, type PlanKey, stripe, syncSubPrice, thaiDay, verifyStripeSignature } from '../_shared/billing.ts';
 import { appLink, loadLineApp, noticeCard, notifyOwner, paidCard } from '../_shared/lineapp.ts';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -19,7 +19,21 @@ Deno.serve(async (req) => {
     const notifyPaid = async (userId: string, months: string, amount: number, until: string | undefined, how: string) => {
       await notifyOwner(db, userId, paidCard(await loadLineApp(db), PLAN_LABEL[months as PlanKey] ?? `${months} เดือน`, amount, until));
       const { data: p } = await db.from('profiles').select('full_name, business_name, email').eq('user_id', userId).maybeSingle();
-      await notifyAdmins(db, `💳 More Shop: ชำระค่าบริการ${how}\n${p?.full_name ?? ''}${p?.business_name ? ` · ${p.business_name}` : ''}\n${p?.email ?? ''}\n${PLAN_LABEL[months as PlanKey] ?? `${months} เดือน`} ${amount.toLocaleString('th-TH')} บาท\nใช้ได้ถึง ${thaiDay(until)}`);
+      const plan = PLAN_LABEL[months as PlanKey] ?? `${months} เดือน`, amt = `${amount.toLocaleString('th-TH')} บาท`;
+      await notifyAdmins(db, adminCard({
+        icon: '💳', title: 'ชำระค่าบริการแล้ว',
+        status: { text: `✓ ชำระ${how || 'ผ่านบัตร'}`, color: '#166534', bg: '#DCFCE7' },
+        rows: [
+          { label: 'ชื่อ', value: p?.full_name ?? '-' },
+          { label: 'ร้าน', value: p?.business_name ?? '' },
+          { label: 'อีเมล', value: p?.email ?? '' },
+          { label: 'แพ็กเกจ', value: plan },
+          { label: 'ยอดชำระ', value: amt, bold: true },
+          { label: 'ใช้ได้ถึง', value: thaiDay(until) },
+          { label: 'เวลา', value: nowBkk() },
+        ],
+        altText: `💳 More Shop: ชำระค่าบริการ ${amt} · ${p?.business_name || p?.full_name || p?.email || ''}`,
+      }));
     };
 
     if (ev.type === 'checkout.session.completed' || ev.type === 'checkout.session.async_payment_succeeded') {
@@ -62,7 +76,7 @@ Deno.serve(async (req) => {
           const key = await getSecret(db, 'stripe_key');
           if (key) await syncSubPrice(db, key, meta.user_id, subId);
         }
-        if (!r?.already) await notifyPaid(meta.user_id, meta.months, amount, r?.until, ' (ตัดบัตรอัตโนมัติรอบใหม่)');
+        if (!r?.already) await notifyPaid(meta.user_id, meta.months, amount, r?.until, 'ด้วยบัตร (ตัดอัตโนมัติรอบใหม่)');
       }
     }
 
@@ -75,7 +89,13 @@ Deno.serve(async (req) => {
           await notifyOwner(db, p.user_id, noticeCard('ตัดบัตรค่าบริการ More Shop ไม่ผ่าน', '⚠️ ตัดบัตรค่าบริการไม่ผ่าน',
             ['ระบบตัดบัตรรอบใหม่ไม่สำเร็จ', 'ตรวจวงเงิน / บัตรหมดอายุ หรือชำระด้วย QR พร้อมเพย์แทน เพื่อให้ร้านใช้งานต่อได้'],
             { label: 'ชำระค่าบริการ', uri: appLink(await loadLineApp(db), 'billing') }, 'red'));
-          await notifyAdmins(db, `⚠️ More Shop: ตัดบัตรค่าบริการไม่ผ่าน\n${p.full_name ?? ''}\n${p.email ?? ''}`);
+          await notifyAdmins(db, adminCard({
+            icon: '⚠️', title: 'ตัดบัตรค่าบริการไม่ผ่าน',
+            status: { text: '✕ ตัดบัตรอัตโนมัติไม่สำเร็จ', color: '#991B1B', bg: '#FEE2E2' },
+            rows: [{ label: 'ชื่อ', value: p.full_name ?? '-' }, { label: 'อีเมล', value: p.email ?? '' }, { label: 'เวลา', value: nowBkk() }],
+            note: 'ระบบแจ้งลูกค้าทาง LINE ให้ตรวจบัตรหรือชำระด้วย QR แล้ว',
+            altText: `⚠️ More Shop: ตัดบัตรไม่ผ่าน · ${p.full_name || p.email || ''}`,
+          }));
         }
       }
     }

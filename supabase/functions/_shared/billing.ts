@@ -1,6 +1,7 @@
 // ค่าบริการ More Shop: settings, price quote, Stripe REST helpers, webhook signature, LINE notice.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.46.1';
-import { push, text } from './line.ts';
+import { type LineMessage, push, text } from './line.ts';
+import { type CardOpts, storeCard } from './flex.ts';
 
 export type PlanKey = '1' | '6' | '12';
 export const PLAN_MONTHS: PlanKey[] = ['1', '6', '12'];
@@ -173,13 +174,26 @@ export async function verifyStripeSignature(payload: string, header: string | nu
 }
 
 // ---------------------------------------------------------------- LINE notice to platform admins
-export async function notifyAdmins(db: SupabaseClient, msg: string) {
+/** Link to the admin console (PUBLIC_APP_URL overrides the default site). */
+export function adminUrl() {
+  const base = Deno.env.get('PUBLIC_APP_URL') || 'https://more-shop.github.io/more-shop/';
+  return `${base.endsWith('/') ? base : base + '/'}admin.html`;
+}
+
+/** Card for the platform admins (same look as the sign-up alert). */
+export const adminCard = (o: Omit<CardOpts, 'button'> & { button?: string | null }): LineMessage =>
+  storeCard({ name: 'More Shop' }, { ...o, button: o.button === null ? null : { label: o.button ?? 'เปิดหน้าผู้ดูแลระบบ', uri: adminUrl() } });
+
+export const nowBkk = () => new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }).format(new Date()) + ' น.';
+
+export async function notifyAdmins(db: SupabaseClient, msg: string | LineMessage) {
   try {
     const token = await getSecret(db, 'line_token');
     const { data } = await db.from('platform_settings').select('value').eq('key', 'line_notify').maybeSingle();
     const to = ((data?.value as { recipients?: { id: string }[] } | null)?.recipients ?? []).map((r) => r.id);
     if (!token || !to.length) return;
-    for (const id of to) await push(token, id, [text(msg)]).catch((e) => console.error('notify', e));
+    const m = typeof msg === 'string' ? text(msg) : msg;
+    for (const id of to) await push(token, id, [m]).catch((e) => console.error('notify', e));
   } catch (e) { console.error('notify', e); }
 }
 

@@ -3,7 +3,7 @@
 // Admin: admin_get · admin_save · admin_stripe_key · admin_set_until · admin_reject · admin_slip
 import { adminClient, corsHeaders, json, userClient } from '../_shared/common.ts';
 import {
-  type AccountPromo, type BillingCfg, cleanCfg, getSecret, loadCfg, notifyAdmins, PLAN_LABEL, PLAN_MONTHS, type PlanKey,
+  type AccountPromo, type BillingCfg, adminCard, cleanCfg, getSecret, loadCfg, notifyAdmins, nowBkk, PLAN_LABEL, PLAN_MONTHS, type PlanKey,
   planPrice, promoProblems, promoState, quote, setSecret, stripe, syncSubPrice, thaiDay,
 } from '../_shared/billing.ts';
 import { loadLineApp, notifyOwner, paidCard } from '../_shared/lineapp.ts';
@@ -164,7 +164,25 @@ Deno.serve(async (req) => {
       const r = (await db.rpc('billing_apply', { p_payment: pay.id, p_ref: null })).data as { until?: string } | null;
       await notifyOwner(db, user.id, paidCard(await loadLineApp(db), PLAN_LABEL[months], q.amount, r?.until));
       const { data: prof } = await db.from('profiles').select('full_name, business_name').eq('user_id', user.id).maybeSingle();
-      await notifyAdmins(db, `💰 More Shop: มีการโอนค่าบริการ (แนบสลิป)\n${prof?.full_name ?? ''} ${prof?.business_name ? `· ${prof.business_name}` : ''}\n${user.email}\n${PLAN_LABEL[months]} ${q.amount.toLocaleString('th-TH')} บาท\nใช้ได้ถึง ${thaiDay(r?.until)}\nตรวจสลิปได้ที่หน้าผู้ดูแลระบบ แท็บ "ค่าบริการ"`);
+      const { data: sign } = await db.storage.from('billing-slips').createSignedUrl(path, 14 * 86400);
+      const amt = `${q.amount.toLocaleString('th-TH')} บาท`;
+      await notifyAdmins(db, adminCard({
+        icon: '💰', title: 'มีการโอนค่าบริการ',
+        status: { text: '🧾 แนบสลิป · เปิดใช้งานให้แล้ว', color: '#166534', bg: '#DCFCE7' },
+        hero: sign?.signedUrl ? { url: sign.signedUrl, ratio: '3:4', uri: sign.signedUrl } : null,
+        rows: [
+          { label: 'ชื่อ', value: prof?.full_name ?? '-' },
+          { label: 'ร้าน', value: prof?.business_name ?? '' },
+          { label: 'อีเมล', value: user.email ?? '' },
+          { label: 'แพ็กเกจ', value: PLAN_LABEL[months] },
+          { label: 'ยอดโอน', value: amt, bold: true },
+          { label: 'ใช้ได้ถึง', value: thaiDay(r?.until) },
+          { label: 'เวลา', value: nowBkk() },
+        ],
+        note: 'ตรวจสลิปให้ตรงยอด ถ้าไม่ถูกต้อง กด “สลิปไม่ถูกต้อง” ในแท็บ “ค่าบริการ” ระบบจะยกเลิกวันใช้งานที่เพิ่มให้',
+        button: 'ตรวจสลิปในหน้าผู้ดูแลระบบ',
+        altText: `💰 More Shop: โอนค่าบริการ ${amt} · ${prof?.business_name || prof?.full_name || user.email || ''}`,
+      }));
       return json({ ok: true, until: r?.until, me: await myBilling() });
     }
 
