@@ -28,6 +28,7 @@ const PublicMenu = lazy(() => import('@/pages/public/PublicMenu'));
 const PublicBooking = lazy(() => import('@/pages/public/PublicBooking'));
 const LineEntry = lazy(() => import('@/pages/public/LineEntry'));
 const BillStatus = lazy(() => import('@/pages/public/BillStatus'));
+const LineLogin = lazy(() => import('@/pages/LineLogin'));
 
 function RequireRole({ roles, feature: f, children }: { roles: ('owner' | 'manager' | 'staff')[]; feature?: FeatureKey; children: ReactNode }) {
   const { can, feature } = useStore();
@@ -90,6 +91,7 @@ export default function App() {
             <Route path="/s/:slug/book" element={<PublicBooking />} />
             <Route path="/s/:slug/line" element={<LineEntry />} />
             <Route path="/bill/:orderId" element={<BillStatus />} />
+            <Route path="/line-login" element={<LineLogin />} />
             {/* Staff back office */}
             <Route path="/*" element={<AccountProvider><StoreProvider><StaffArea /></StoreProvider></AccountProvider>} />
           </Routes>

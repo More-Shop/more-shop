@@ -53,5 +53,5 @@ jobs:
           deno-version: v2.x
       - working-directory: supabase/functions
         run: |
-          deno check line-liff/index.ts line-push/index.ts line-webhook/index.ts billing/index.ts billing-webhook/index.ts
+          deno check line-liff/index.ts line-push/index.ts line-webhook/index.ts billing/index.ts billing-webhook/index.ts billing-notify/index.ts line-auth/index.ts admin-line/index.ts
           deno test _shared/

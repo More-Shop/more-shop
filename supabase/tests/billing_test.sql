@@ -101,5 +101,13 @@ select public.billing_reject('00000000-0000-0000-0000-0000000000c3', 'test', nul
 do $$ begin
   if (select promo from public.profiles where user_id = '00000000-0000-0000-0000-0000000000b2') is not null then raise exception 'promo should be cleared'; end if;
 end $$;
+-- LINE notices: owners are listed, staff-only accounts are not.
+insert into public.line_accounts (line_user_id, user_id) values
+  ('U00000000000000000000000000000b01', '00000000-0000-0000-0000-0000000000b1'),
+  ('U00000000000000000000000000000b02', '00000000-0000-0000-0000-0000000000b2');
+do $$ begin
+  if not exists (select 1 from public.billing_notice_list() where user_id = '00000000-0000-0000-0000-0000000000b1') then raise exception 'owner missing from notice list'; end if;
+  if exists (select 1 from public.billing_notice_list() where user_id = '00000000-0000-0000-0000-0000000000b2') then raise exception 'staff should not get billing notices'; end if;
+end $$;
 update public.platform_settings set value = value || '{"enabled":false}' where key = 'billing';
 select 'BILLING_TESTS_PASSED';

@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { toast } from '@/components/ui';
 import { uploadStoreFile } from '@/lib/upload';
 import StoreForm, { emptyStoreForm } from '@/components/StoreForm';
+import { isLineEmail } from '@/lib/lineUser';
 import type { Store } from '@/lib/types';
 
 export default function NewStore() {
@@ -19,7 +20,7 @@ export default function NewStore() {
       <h1 className="mb-1 text-2xl font-bold">เพิ่มร้านใหม่</h1>
       <p className="mb-6 text-sm text-slate-500">ข้อมูลแต่ละร้านแยกจากกันทั้งหมด (เมนู ออเดอร์ บัญชี พนักงาน) — คุณจะเป็นเจ้าของร้านนี้</p>
       <StoreForm
-        initial={{ ...emptyStoreForm, email: user?.email ?? '' }}
+        initial={{ ...emptyStoreForm, email: isLineEmail(user?.email) ? '' : user?.email ?? '' }}
         submitLabel="สร้างร้าน"
         onSubmit={async (values, { logoFile }) => {
           const store = must(await supabase.rpc('create_store', { p_store: values })) as Store;

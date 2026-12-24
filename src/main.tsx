@@ -17,6 +17,11 @@ if (liffSlug && !window.location.hash.startsWith('#/s/')) {
   window.location.hash = `#/s/${encodeURIComponent(liffSlug)}/line`;
 }
 
+// More Shop LINE login (platform LIFF endpoint "<site>/?app=line").
+if (params.get('app') === 'line' && !window.location.hash.startsWith('#/line-login')) {
+  window.location.hash = '#/line-login';
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />

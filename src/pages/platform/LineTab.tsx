@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { BellRing, CheckCircle2, KeyRound, Send, Trash2, UserPlus } from 'lucide-react';
+import { BellRing, CheckCircle2, Copy, KeyRound, LogIn, Send, Trash2, UserPlus } from 'lucide-react';
 import { callFunction } from '@/lib/supabase';
 import { thaiDateTime } from '@/lib/format';
 import { ErrorBox, Field, PageLoading, Spinner, toast, useLoad } from '@/components/ui';
 
 interface Recipient { id: string; name: string; at: string }
-interface LineView { hasToken: boolean; bot: { name: string; id: string } | null; recipients: Recipient[]; cleared?: boolean }
+interface LineView { hasToken: boolean; bot: { name: string; id: string } | null; recipients: Recipient[]; cleared?: boolean;
+  app?: { liffId: string; oaUrl: string }; linked?: number }
 
 const call = (action: string, extra: Record<string, unknown> = {}) => callFunction<LineView>('admin-line', { action, ...extra });
 
@@ -17,6 +18,7 @@ export default function LineTab() {
   const [token, setToken] = useState('');
   const [uid, setUid] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [liff, setLiff] = useState<string | null>(null);
 
   async function run(key: string, fn: () => Promise<void>) {
     setBusy(key);
@@ -41,6 +43,14 @@ export default function LineTab() {
     if (r.sent === r.total) toast.ok(`ส่งข้อความทดสอบแล้ว ${r.sent} คน — เปิด LINE ดูได้เลย`);
     else toast.err(`ส่งได้ ${r.sent} จาก ${r.total} คน — คนที่ไม่ได้รับ อาจบล็อกบอทหรือยังไม่ได้เพิ่มเพื่อน`);
   });
+
+  const saveApp = () => run('app', async () => {
+    const r = await call('save_app', { liffId: (liff ?? '').trim() });
+    setV(r); setLiff(null);
+    toast.ok(r.app?.liffId ? 'บันทึก LIFF ID แล้ว — เจ้าของร้านเข้าระบบด้วย LINE ได้แล้ว' : 'ปิดการเข้าระบบด้วย LINE แล้ว');
+  });
+  const copy = (t: string) => { void navigator.clipboard?.writeText(t).then(() => toast.ok('คัดลอกแล้ว'), () => toast.err('คัดลอกไม่ได้ — กดค้างที่ข้อความแล้วคัดลอกเอง')); };
+  const base = `${window.location.origin}${window.location.pathname.replace(/admin\.html$/, '')}`;
 
   if (loading && !view) return <PageLoading />;
   const ready = Boolean(view?.hasToken && view.recipients.length);
@@ -108,6 +118,35 @@ export default function LineTab() {
             {busy === 'test' ? <Spinner /> : <Send className="h-4 w-4" />} ส่งข้อความทดสอบ
           </button>
         </div>
+      </section>
+
+      <section className="card p-5">
+        <h2 className="flex items-center gap-2 text-lg font-bold"><LogIn className="h-5 w-5 text-brand-600" /> 3. เจ้าของร้านใช้งานผ่าน LINE OA</h2>
+        <p className="mt-1 text-sm text-slate-600">เจ้าของร้านสมัคร / เข้าระบบด้วย LINE, ชำระค่าบริการจากเมนู LINE และรับแจ้งเตือนค่าบริการทาง LINE (ใกล้ครบกำหนด ถึงกำหนด ปิดระบบ ชำระแล้ว โปรใกล้หมด)</p>
+        {view?.app?.liffId && <p className="mt-2 flex items-center gap-1.5 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" /> เปิดใช้แล้ว · เชื่อม LINE แล้ว {view.linked ?? 0} บัญชี</p>}
+        <ol className="mb-3 mt-3 list-decimal space-y-1.5 pl-5 text-sm text-slate-600">
+          <li>LINE Developers → Channel <b>LINE Login</b> ที่มีอยู่ (ต้องอยู่ Provider เดียวกับ LINE OA ในข้อ 1) → แท็บ <b>LIFF</b> → Add</li>
+          <li>Size: <b>Full</b> · Scope: <b>openid</b> และ <b>profile</b> · Add friend option: <b>On (Aggressive)</b></li>
+          <li>Endpoint URL ใส่ลิงก์นี้:
+            <div className="mt-1 flex gap-2"><code className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 px-2 py-1.5 text-xs">{base}?app=line</code>
+              <button className="btn-ghost border border-slate-200" onClick={() => copy(`${base}?app=line`)} aria-label="คัดลอก Endpoint URL"><Copy className="h-4 w-4" /></button></div></li>
+          <li>คัดลอก <b>LIFF ID</b> มาวางด้านล่าง แล้วกดบันทึก</li>
+        </ol>
+        <div className="flex flex-wrap gap-2">
+          <input className="input min-w-0 flex-1" value={liff ?? view?.app?.liffId ?? ''} placeholder="1234567890-AbCdEfGh" onChange={(e) => setLiff(e.target.value.trim())} />
+          <button className="btn-primary" disabled={liff === null || busy === 'app'} onClick={saveApp}>{busy === 'app' ? <Spinner /> : <CheckCircle2 className="h-4 w-4" />} บันทึก LIFF ID</button>
+        </div>
+        {view?.app?.liffId && (
+          <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm">
+            <div className="font-semibold">ลิงก์สำหรับเมนู (Rich menu) ของ LINE OA</div>
+            {([['เข้าใช้งาน More Shop', `https://liff.line.me/${view.app.liffId}`], ['ชำระค่าบริการ', `https://liff.line.me/${view.app.liffId}?go=billing`]] as const).map(([t, u]) => (
+              <div key={u} className="mt-2"><div className="text-xs text-slate-500">{t}</div>
+                <div className="flex gap-2"><code className="min-w-0 flex-1 truncate rounded-lg bg-white px-2 py-1.5 text-xs">{u}</code>
+                  <button className="btn-ghost border border-slate-200" onClick={() => copy(u)} aria-label={`คัดลอกลิงก์ ${t}`}><Copy className="h-4 w-4" /></button></div></div>
+            ))}
+            {!view.hasToken && <p className="mt-2 text-amber-700">ใส่ Token ในข้อ 1 ด้วย ระบบจึงส่งแจ้งเตือนหาเจ้าของร้านได้</p>}
+          </div>
+        )}
       </section>
     </div>
   );

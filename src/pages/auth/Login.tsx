@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { platformLineApp } from '@/lib/liff';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
@@ -16,6 +17,8 @@ export default function Login({ admin = false }: { admin?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [liffId, setLiffId] = useState('');
+  useEffect(() => { if (!admin) void platformLineApp(() => supabase.rpc('public_line_app')).then((a) => setLiffId(a.liffId)); }, [admin]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -60,6 +63,15 @@ export default function Login({ admin = false }: { admin?: boolean }) {
           {notice && !error && !info && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{notice}</div>}
           <ErrorBox error={error} />
           {info && <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{info}</div>}
+          {liffId && mode !== 'forgot' && (
+            <>
+              <a href={`https://liff.line.me/${liffId}`} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#06C755] px-4 font-bold text-white hover:bg-[#05b34c]">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true"><path d="M12 3C6.48 3 2 6.6 2 11.04c0 3.98 3.56 7.31 8.37 7.94.33.07.77.22.88.5.1.25.07.65.03.9l-.14.86c-.04.25-.2 1 .88.54 1.08-.45 5.83-3.43 7.95-5.88C21.4 14.3 22 12.75 22 11.04 22 6.6 17.52 3 12 3z" /></svg>
+                {mode === 'signup' ? 'สมัครใช้งานด้วย LINE' : 'เข้าสู่ระบบด้วย LINE'}
+              </a>
+              <div className="flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />หรือใช้อีเมล<span className="h-px flex-1 bg-slate-200" /></div>
+            </>
+          )}
           <Field label="อีเมล">
             <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>

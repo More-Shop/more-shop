@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { useAccount } from '@/lib/account';
 import { APP_NAME } from '@/lib/config';
+import { userLabel } from '@/lib/lineUser';
 import { Spinner } from '@/components/ui';
 
 /** Shown to accounts that are waiting for approval or were suspended. */
@@ -22,8 +23,8 @@ export default function AccountWaiting() {
         <h1 className="text-xl font-bold">{suspended ? 'บัญชีถูกระงับการใช้งาน' : 'รอผู้ดูแลระบบอนุมัติ'}</h1>
         <p className="mt-2 text-sm text-slate-600">
           {suspended
-            ? `บัญชี ${user?.email} ถูกระงับโดยผู้ดูแลระบบ ${APP_NAME}`
-            : `สมัครใช้งาน ${APP_NAME} เรียบร้อยแล้ว — ผู้ดูแลระบบจะตรวจสอบและอนุมัติบัญชี ${user?.email} เร็ว ๆ นี้`}
+            ? `บัญชี ${userLabel(user)} ถูกระงับโดยผู้ดูแลระบบ ${APP_NAME}`
+            : `สมัครใช้งาน ${APP_NAME} เรียบร้อยแล้ว — ผู้ดูแลระบบจะตรวจสอบและอนุมัติบัญชี ${userLabel(user)} เร็ว ๆ นี้`}
         </p>
         {adminNote && <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">หมายเหตุจากผู้ดูแล: {adminNote}</p>}
         {!suspended && <p className="mt-3 text-xs text-slate-400">ถ้าคุณเป็นพนักงาน ให้เจ้าของร้านเพิ่มอีเมลของคุณในหน้า “พนักงาน” — บัญชีจะใช้งานได้ทันที</p>}

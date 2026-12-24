@@ -13,6 +13,7 @@ import { kitchenTicketHtml, preBillHtml, receiptHtml } from '@/print/templates';
 import { PAYMENT_METHODS, type DiningTable, type Order, type OrderItem } from '@/lib/types';
 import { EmptyState, Field, Modal, PageHeader, PageLoading, Spinner, Toggle, toast, useLoad } from '@/components/ui';
 import { useStoreRealtime } from '@/components/usePendingCount';
+import { userLabel } from '@/lib/lineUser';
 import { useAuth } from '@/lib/auth';
 
 const SOURCE: Record<string, string> = { pos: 'POS', qr: 'QR โต๊ะ', line: 'LINE' };
@@ -126,7 +127,7 @@ function BillModal({ order, tables, canVoid, onClose, onChanged }: {
     await printHtml(await preBillHtml(store, order, items), store.paper_width, `บิล-${order.order_no}`);
   });
   const printReceipt = () => run('receipt', async () => {
-    await printHtml(await receiptHtml(store, order, items, user?.email ?? undefined), store.paper_width, order.receipt_no ?? 'receipt');
+    await printHtml(await receiptHtml(store, order, items, userLabel(user) || undefined), store.paper_width, order.receipt_no ?? 'receipt');
   });
   const voidBill = () => run('voidbill', async () => {
     const reason = prompt('เหตุผลการยกเลิกบิล');
@@ -240,7 +241,7 @@ function PayModal({ order, items, onClose, onDone }: { order: Order; items: Orde
         p_buyer: taxInvoice ? buyer : null,
       })) as Order;
       prefs.setAutoPrintReceipt(autoPrint);
-      if (autoPrint) await printHtml(await receiptHtml(store, done, items, user?.email ?? undefined), store.paper_width, done.receipt_no ?? 'receipt');
+      if (autoPrint) await printHtml(await receiptHtml(store, done, items, userLabel(user) || undefined), store.paper_width, done.receipt_no ?? 'receipt');
       toast.ok(`ชำระเงินแล้ว ${done.receipt_no}${change > 0 ? ` · ทอน ฿${fmt2(change)}` : ''}`);
       await onDone();
     } catch (e) { toast.err((e as Error).message); } finally { setBusy(false); }

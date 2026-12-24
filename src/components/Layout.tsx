@@ -13,6 +13,7 @@ import type { Role } from '@/lib/types';
 import type { FeatureKey } from '@/lib/features';
 import { usePendingBookings, usePendingCount } from './usePendingCount';
 import { toast } from './ui';
+import { userLabel } from '@/lib/lineUser';
 import { thaiDate, thaiDateTime, todayISO } from '@/lib/format';
 
 const NAV: { to: string; label: string; icon: typeof StoreIcon; roles?: Role[]; feature?: FeatureKey }[] = [
@@ -83,7 +84,7 @@ export default function Layout() {
         )}
       </nav>
       <div className="border-t border-slate-100 p-3">
-        <div className="mb-2 truncate px-3 text-xs text-slate-400">{user?.email}</div>
+        <div className="mb-2 truncate px-3 text-xs text-slate-400">{userLabel(user)}</div>
         <button className="btn-ghost w-full justify-start" onClick={() => supabase.auth.signOut()}>
           <LogOut className="h-4 w-4" /> ออกจากระบบ
         </button>

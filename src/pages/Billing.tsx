@@ -10,6 +10,8 @@ import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
 import { promptPayPayload } from '@/lib/promptpay';
 import { baht, thaiDate, thaiDateTime } from '@/lib/format';
+import { userLabel } from '@/lib/lineUser';
+import LineConnect from '@/components/LineConnect';
 import { ErrorBox, Modal, PageLoading, Spinner, toast, useLoad } from '@/components/ui';
 
 type Plan = '1' | '6' | '12';
@@ -348,7 +350,7 @@ export default function Billing({ full = false }: { full?: boolean }) {
         <div className="flex flex-wrap items-center gap-2">
           {!full && <Link to="/" className="btn-ghost -ml-2 p-2" aria-label="กลับ"><ArrowLeft className="h-5 w-5" /></Link>}
           <h1 className="min-w-0 flex-1 text-xl font-bold sm:text-2xl">ค่าบริการ <span className="hidden sm:inline">{APP_NAME}</span>
-            {full && <span className="block truncate text-xs font-normal text-slate-500">{user?.email}</span>}</h1>
+            {full && <span className="block truncate text-xs font-normal text-slate-500">{userLabel(user)}</span>}</h1>
           <button className="btn-ghost" disabled={busy === 'reload'} onClick={async () => { setBusy('reload'); await account.reload(); await reload(); setBusy(null); }}>
             {busy === 'reload' || busy === 'confirm' ? <Spinner /> : <RefreshCw className="h-4 w-4" />} <span className="hidden sm:inline">ตรวจสอบอีกครั้ง</span><span className="sm:hidden">ตรวจสอบ</span>
           </button>
@@ -356,6 +358,7 @@ export default function Billing({ full = false }: { full?: boolean }) {
         </div>
         {busy === 'confirm' && <div className="card flex items-center gap-2 p-4 text-sm"><Spinner /> กำลังตรวจยอดชำระจากบัตร…</div>}
         {body}
+        {!data?.me?.staff_only && <LineConnect />}
       </div>
       <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title="ยกเลิกตัดบัตรอัตโนมัติ?"
         footer={<>

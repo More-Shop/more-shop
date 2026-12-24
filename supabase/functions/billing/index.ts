@@ -6,6 +6,7 @@ import {
   type AccountPromo, type BillingCfg, cleanCfg, getSecret, loadCfg, notifyAdmins, PLAN_LABEL, PLAN_MONTHS, type PlanKey,
   planPrice, promoProblems, promoState, quote, setSecret, stripe, syncSubPrice, thaiDay,
 } from '../_shared/billing.ts';
+import { loadLineApp, notifyOwner, paidCard } from '../_shared/lineapp.ts';
 
 const APP = 'https://more-shop.github.io/more-shop/';
 const appBase = () => { const b = Deno.env.get('PUBLIC_APP_URL') || APP; return b.endsWith('/') ? b : `${b}/`; };
@@ -126,7 +127,11 @@ Deno.serve(async (req) => {
         key, 'GET', `/checkout/sessions/${sid}`);
       if (s.metadata?.user_id !== user.id) return json({ error: 'ไม่พบรายการชำระเงินนี้' }, 404);
       if (s.payment_status === 'paid' || s.payment_status === 'no_payment_required') {
-        await db.rpc('billing_apply', { p_payment: s.metadata.payment_id, p_ref: s.id });
+        const ap = (await db.rpc('billing_apply', { p_payment: s.metadata.payment_id, p_ref: s.id })).data as { already?: boolean; until?: string } | null;
+        if (ap && !ap.already) {
+          const { data: pr } = await db.from('billing_payments').select('months, amount').eq('id', s.metadata.payment_id).maybeSingle();
+          await notifyOwner(db, user.id, paidCard(await loadLineApp(db), PLAN_LABEL[String(pr?.months ?? '1') as PlanKey] ?? '', Number(pr?.amount ?? 0), ap.until));
+        }
         if (s.mode === 'subscription' && s.subscription) {
           await db.from('profiles').update({ stripe_sub: s.subscription, stripe_sub_status: 'active', stripe_customer: s.customer ?? null }).eq('user_id', user.id);
           await syncSubPrice(db, key, user.id, s.subscription);
@@ -157,6 +162,7 @@ Deno.serve(async (req) => {
       }).select('id').single();
       if (error) throw new Error(error.message);
       const r = (await db.rpc('billing_apply', { p_payment: pay.id, p_ref: null })).data as { until?: string } | null;
+      await notifyOwner(db, user.id, paidCard(await loadLineApp(db), PLAN_LABEL[months], q.amount, r?.until));
       const { data: prof } = await db.from('profiles').select('full_name, business_name').eq('user_id', user.id).maybeSingle();
       await notifyAdmins(db, `💰 More Shop: มีการโอนค่าบริการ (แนบสลิป)\n${prof?.full_name ?? ''} ${prof?.business_name ? `· ${prof.business_name}` : ''}\n${user.email}\n${PLAN_LABEL[months]} ${q.amount.toLocaleString('th-TH')} บาท\nใช้ได้ถึง ${thaiDay(r?.until)}\nตรวจสลิปได้ที่หน้าผู้ดูแลระบบ แท็บ "ค่าบริการ"`);
       return json({ ok: true, until: r?.until, me: await myBilling() });

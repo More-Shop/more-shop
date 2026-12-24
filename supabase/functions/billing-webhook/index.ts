@@ -2,6 +2,7 @@
 // every event is checked with the signing secret saved then.
 import { adminClient, json } from '../_shared/common.ts';
 import { getSecret, notifyAdmins, PLAN_LABEL, type PlanKey, stripe, syncSubPrice, thaiDay, verifyStripeSignature } from '../_shared/billing.ts';
+import { appLink, loadLineApp, noticeCard, notifyOwner, paidCard } from '../_shared/lineapp.ts';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -16,6 +17,7 @@ Deno.serve(async (req) => {
     const o = ev.data.object;
 
     const notifyPaid = async (userId: string, months: string, amount: number, until: string | undefined, how: string) => {
+      await notifyOwner(db, userId, paidCard(await loadLineApp(db), PLAN_LABEL[months as PlanKey] ?? `${months} เดือน`, amount, until));
       const { data: p } = await db.from('profiles').select('full_name, business_name, email').eq('user_id', userId).maybeSingle();
       await notifyAdmins(db, `💳 More Shop: ชำระค่าบริการ${how}\n${p?.full_name ?? ''}${p?.business_name ? ` · ${p.business_name}` : ''}\n${p?.email ?? ''}\n${PLAN_LABEL[months as PlanKey] ?? `${months} เดือน`} ${amount.toLocaleString('th-TH')} บาท\nใช้ได้ถึง ${thaiDay(until)}`);
     };
@@ -70,6 +72,9 @@ Deno.serve(async (req) => {
         const { data: p } = await db.from('profiles').select('user_id, email, full_name').eq('stripe_sub', subId).maybeSingle();
         if (p) {
           await db.from('profiles').update({ stripe_sub_status: 'past_due' }).eq('user_id', p.user_id);
+          await notifyOwner(db, p.user_id, noticeCard('ตัดบัตรค่าบริการ More Shop ไม่ผ่าน', '⚠️ ตัดบัตรค่าบริการไม่ผ่าน',
+            ['ระบบตัดบัตรรอบใหม่ไม่สำเร็จ', 'ตรวจวงเงิน / บัตรหมดอายุ หรือชำระด้วย QR พร้อมเพย์แทน เพื่อให้ร้านใช้งานต่อได้'],
+            { label: 'ชำระค่าบริการ', uri: appLink(await loadLineApp(db), 'billing') }, 'red'));
           await notifyAdmins(db, `⚠️ More Shop: ตัดบัตรค่าบริการไม่ผ่าน\n${p.full_name ?? ''}\n${p.email ?? ''}`);
         }
       }

@@ -8,6 +8,7 @@ export interface Liff {
   getProfile(): Promise<LiffProfile>;
   getIDToken(): string | null;
   closeWindow(): void;
+  logout(): void;
 }
 declare global { interface Window { liff?: Liff } }
 
@@ -34,4 +35,10 @@ export async function initLiff(liffId: string) {
   }
   const profile = await liff.getProfile();
   return { liff, profile, idToken: liff.getIDToken() };
+}
+
+/** LIFF ID of the More Shop LINE Login channel (owners log in with LINE). Empty = not set up. */
+export async function platformLineApp(rpc: () => PromiseLike<{ data: unknown }>): Promise<{ liffId: string; oaUrl: string }> {
+  try { const { data } = await rpc(); const d = (data ?? {}) as { liffId?: string; oaUrl?: string }; return { liffId: d.liffId ?? '', oaUrl: d.oaUrl ?? '' }; }
+  catch { return { liffId: '', oaUrl: '' }; }
 }

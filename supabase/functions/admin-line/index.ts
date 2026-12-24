@@ -29,9 +29,18 @@ Deno.serve(async (req) => {
       const { error } = await db.from('platform_settings').upsert({ key: 'line_notify', value: v, updated_at: new Date().toISOString() });
       if (error) throw new Error(error.message);
     };
+    const getApp = async () => ((await db.from('platform_settings').select('value').eq('key', 'line_app').maybeSingle()).data?.value
+      ?? {}) as { liffId?: string; channelId?: string; oaUrl?: string };
+    const saveApp = async (v: unknown) => {
+      const { error } = await db.from('platform_settings').upsert({ key: 'line_app', value: v, updated_at: new Date().toISOString() });
+      if (error) throw new Error(error.message);
+    };
     const view = async () => {
       const cfg = await getCfg();
-      return { hasToken: Boolean(await getToken()), bot: cfg.bot ?? null, recipients: cfg.recipients ?? [] };
+      const app = await getApp();
+      const { count } = await db.from('line_accounts').select('user_id', { count: 'exact', head: true });
+      return { hasToken: Boolean(await getToken()), bot: cfg.bot ?? null, recipients: cfg.recipients ?? [],
+               app: { liffId: app.liffId ?? '', oaUrl: app.oaUrl ?? '' }, linked: count ?? 0 };
     };
 
     if (action === 'get') return json(await view());
@@ -47,7 +56,23 @@ Deno.serve(async (req) => {
       const { error } = await db.from('platform_secrets').upsert({ key: 'line_token', value: token, updated_at: new Date().toISOString() });
       if (error) throw new Error(error.message);
       await saveCfg({ ...cfg, bot, recipients: changed ? [] : (cfg.recipients ?? []) });
+      // Add-friend link of this OA, for owners who log in with LINE.
+      if (info.body.basicId) await saveApp({ ...(await getApp()), oaUrl: `https://line.me/R/ti/p/${encodeURIComponent(String(info.body.basicId))}` });
       return json({ ...(await view()), cleared: Boolean(changed) });
+    }
+
+    if (action === 'save_app') {
+      const liffId = String(body.liffId ?? '').trim();
+      if (liffId && !/^\d{8,12}-[A-Za-z0-9]{6,12}$/.test(liffId)) return json({ error: 'LIFF ID ต้องเป็นแบบ 1234567890-AbCdEfGh (คัดลอกจากแท็บ LIFF ใน LINE Developers)' }, 400);
+      const cur = await getApp();
+      let oaUrl = cur.oaUrl ?? '';
+      const tk = await getToken();
+      if (!oaUrl && tk) {   // token saved before this feature: fetch the OA's add-friend link now
+        const info = await lineGet(tk, '/v2/bot/info');
+        if (info.ok && info.body.basicId) oaUrl = `https://line.me/R/ti/p/${encodeURIComponent(String(info.body.basicId))}`;
+      }
+      await saveApp({ ...cur, liffId, channelId: liffId ? liffId.split('-')[0] : '', oaUrl });
+      return json(await view());
     }
 
     const token = await getToken();
