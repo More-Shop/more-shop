@@ -12,7 +12,8 @@ import { promptPayPayload } from '@/lib/promptpay';
 import { baht, thaiDate, thaiDateTime } from '@/lib/format';
 import { userLabel } from '@/lib/lineUser';
 import LineConnect from '@/components/LineConnect';
-import { isNativeApp } from '@/lib/native';
+import { isNativeApp, openExternal } from '@/lib/native';
+import { platformLineApp } from '@/lib/liff';
 import { ErrorBox, Modal, PageLoading, Spinner, toast, useLoad } from '@/components/ui';
 
 type Plan = '1' | '6' | '12';
@@ -98,7 +99,9 @@ function StatusCard({ me, pending: pend }: { me: BillingState | null; pending: b
     soon: ['border-amber-200 bg-amber-50', 'text-amber-600', isNativeApp ? 'ใกล้ครบกำหนดการใช้งาน' : 'ใกล้ถึงวันชำระค่าบริการ', isNativeApp ? `ใช้งานได้ถึงวันที่ ${thaiDate(me.until, 'long')}` : `ครบกำหนดวันที่ ${thaiDate(me.until, 'long')} — ชำระล่วงหน้าได้เลย วันใช้งานจะต่อจากวันเดิม`],
     grace: ['border-red-200 bg-red-50', 'text-red-600', isNativeApp ? 'ครบกำหนดการใช้งานแล้ว' : 'ถึงกำหนดชำระค่าบริการแล้ว', isNativeApp ? `ยังใช้งานได้ถึง ${thaiDateTime(me.grace_until)}` : `ยังใช้งานได้ถึง ${thaiDateTime(me.grace_until)} — ถ้ายังไม่ชำระ ระบบจะปิดการใช้งาน`],
     blocked: isNativeApp
-      ? ['border-red-300 bg-red-50', 'text-red-600', pending ? 'บัญชียังไม่เปิดใช้งาน' : 'บัญชีหมดอายุการใช้งาน', pending ? STAFF_HINT : 'ข้อมูลร้านทั้งหมดยังอยู่ครบ']
+      ? (pending
+        ? ['border-brand-200 bg-brand-50', 'text-brand-600', 'บัญชียังไม่เปิดใช้งาน', 'ถ้าคุณเป็นพนักงาน ให้เจ้าของร้านเพิ่มอีเมลของคุณในหน้า “พนักงาน”']
+        : ['border-red-300 bg-red-50', 'text-red-600', 'บัญชีหมดอายุการใช้งาน', 'ข้อมูลร้านทั้งหมดยังอยู่ครบ'])
       : pending
         ? ['border-brand-200 bg-brand-50', 'text-brand-600', 'ชำระค่าบริการเพื่อเริ่มใช้งาน', `ชำระเสร็จ บัญชีเปิดใช้งานและสร้างร้านได้ทันที · ${STAFF_HINT}`]
         : ['border-red-300 bg-red-50', 'text-red-600', 'ปิดการใช้งานชั่วคราว — ยังไม่ได้ชำระค่าบริการ', 'ชำระเสร็จ ระบบเปิดให้ใช้งานต่อได้ทันที ข้อมูลร้านทั้งหมดยังอยู่ครบ'],
@@ -145,14 +148,25 @@ function PayHistory({ payments }: { payments: Payment[] }) {
 }
 
 /** ในแอป (Google Play / App Store): แสดงสถานะบัญชีอย่างเดียว ไม่มีการซื้อหรือชำระเงินในแอป */
+/** ในแอป: ไม่มีหน้าชำระเงิน (กฎ Google Play) — บอกทางติดต่อทีมงานทาง LINE OA แทน */
 function NativeStatus({ me, pending, payments }: { me: BillingState | null; pending: boolean; payments: Payment[] }) {
+  const [oa, setOa] = useState<string | null>(null);
+  useEffect(() => { void platformLineApp(() => supabase.rpc('public_line_app')).then((a) => setOa(a.oaUrl)); }, []);
+  const fresh = pending || (!!me && !me.paid && !!me.until && me.until === me.grace_until);
+  const needHelp = !!me && me.state !== 'off' && (me.state !== 'ok' || fresh);
   return (
     <>
       <StatusCard me={me} pending={pending} />
-      <div className="card p-4 text-sm text-slate-600">
-        แอปนี้ไม่มีการซื้อหรือชำระเงินภายในแอป
-      </div>
-      <PayHistory payments={payments} />
+      {needHelp && (
+        <div className="card p-4 text-sm">
+          <div className="font-bold">{fresh ? 'ต้องการเปิดใช้งานบัญชี?' : 'ต้องการต่ออายุการใช้งาน?'}</div>
+          <div className="mt-1 text-slate-600">ติดต่อทีมงาน {APP_NAME} ทาง LINE ทีมงานจะแนะนำขั้นตอนให้ เมื่อเรียบร้อยแล้ว กลับมาที่แอปแล้วกดปุ่ม “ตรวจสอบ” ด้านบน</div>
+          {oa
+            ? <button type="button" className="btn mt-3 w-full bg-[#06C755] text-white hover:bg-[#05b34c]" onClick={() => void openExternal(oa)}>ติดต่อทีมงานทาง LINE</button>
+            : oa === '' ? <div className="mt-2 text-xs text-slate-500">ยังไม่มีช่องทาง LINE — ติดต่อทีมงานที่ให้ลิงก์แอปนี้กับคุณ</div> : <div className="mt-2"><Spinner /></div>}
+        </div>
+      )}
+      {payments.some((p) => p.status !== 'pending') && <PayHistory payments={payments} />}
     </>
   );
 }
