@@ -1,4 +1,6 @@
-// Printing works through the browser print dialog, so any printer the
+import { isNativeApp, NativePrinter } from './native';
+
+// Printing works through the browser print dialog (in the app: Android's print dialog), so any printer the
 // device can see works: 58/80 mm thermal receipt printers (USB, LAN,
 // Bluetooth on Android/Windows, AirPrint on iPad) and normal A4 printers.
 
@@ -52,6 +54,13 @@ export async function printHtml(html: string, paper: Paper, title?: string): Pro
     style.remove();
     window.removeEventListener('afterprint', cleanup);
   };
+  if (isNativeApp) {
+    // The Android print dialog lays the page out again when the paper size changes,
+    // so the slip stays in the page (hidden on screen) until the next print.
+    document.title = oldTitle;
+    await NativePrinter.print({ name: title || 'More Shop' });
+    return;
+  }
   window.addEventListener('afterprint', cleanup);
   window.print();
   setTimeout(cleanup, 60_000);                 // iOS may not fire afterprint

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">More Shop</string>
+    <string name="title_activity_main">More Shop</string>
+    <string name="package_name">app.moreshop.pos</string>
+    <string name="custom_url_scheme">app.moreshop.pos</string>
+</resources>

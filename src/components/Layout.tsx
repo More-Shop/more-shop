@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
-  BookOpen, CalendarDays, ChevronDown, ClipboardList, FileBarChart, LayoutDashboard, LogOut, Menu as MenuIcon,
+  BookOpen, CalendarDays, UserCog, ChevronDown, ClipboardList, FileBarChart, LayoutDashboard, LogOut, Menu as MenuIcon,
   CreditCard, QrCode, Settings, ShieldCheck, ShoppingCart, Store as StoreIcon, Users, UtensilsCrossed, Wallet, X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -13,6 +13,7 @@ import type { Role } from '@/lib/types';
 import type { FeatureKey } from '@/lib/features';
 import { usePendingBookings, usePendingCount } from './usePendingCount';
 import { toast } from './ui';
+import { isNativeApp } from '@/lib/native';
 import { userLabel } from '@/lib/lineUser';
 import { thaiDate, thaiDateTime, todayISO } from '@/lib/format';
 
@@ -78,13 +79,16 @@ export default function Layout() {
             className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
               isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100'}`}>
             <CreditCard className="h-5 w-5" />
-            <span className="flex-1">ค่าบริการ</span>
+            <span className="flex-1">{isNativeApp ? 'สถานะบัญชี' : 'ค่าบริการ'}</span>
             {(billing!.state === 'soon' || billing!.state === 'grace') && <span className="badge bg-red-500 text-white">ถึงกำหนด</span>}
           </NavLink>
         )}
       </nav>
       <div className="border-t border-slate-100 p-3">
         <div className="mb-2 truncate px-3 text-xs text-slate-400">{userLabel(user)}</div>
+        <NavLink to="/account" onClick={() => setOpen(false)} className="btn-ghost w-full justify-start">
+          <UserCog className="h-4 w-4" /> บัญชีของฉัน
+        </NavLink>
         <button className="btn-ghost w-full justify-start" onClick={() => supabase.auth.signOut()}>
           <LogOut className="h-4 w-4" /> ออกจากระบบ
         </button>
@@ -125,9 +129,9 @@ export default function Layout() {
           <div role="alert" className={`flex flex-wrap items-center gap-2 px-4 py-2 text-sm ${billing!.state === 'grace' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
             <CreditCard className="h-4 w-4 shrink-0" />
             <span className="flex-1">{billing!.state === 'grace'
-              ? `ถึงกำหนดชำระค่าบริการแล้ว — ใช้งานได้ถึง ${thaiDateTime(billing!.grace_until)} ถ้ายังไม่ชำระ ระบบจะปิดการใช้งาน`
-              : `ค่าบริการจะครบกำหนดวันที่ ${thaiDate(billing!.until, 'long')}`}</span>
-            <NavLink to="/billing" className={`rounded-lg px-3 py-1 font-semibold ${billing!.state === 'grace' ? 'bg-white text-red-700' : 'bg-amber-600 text-white'}`}>ชำระค่าบริการ</NavLink>
+              ? (isNativeApp ? `ครบกำหนดการใช้งานแล้ว — ใช้งานได้ถึง ${thaiDateTime(billing!.grace_until)}` : `ถึงกำหนดชำระค่าบริการแล้ว — ใช้งานได้ถึง ${thaiDateTime(billing!.grace_until)} ถ้ายังไม่ชำระ ระบบจะปิดการใช้งาน`)
+              : (isNativeApp ? `ใช้งานได้ถึงวันที่ ${thaiDate(billing!.until, 'long')}` : `ค่าบริการจะครบกำหนดวันที่ ${thaiDate(billing!.until, 'long')}`)}</span>
+            <NavLink to="/billing" className={`rounded-lg px-3 py-1 font-semibold ${billing!.state === 'grace' ? 'bg-white text-red-700' : 'bg-amber-600 text-white'}`}>{isNativeApp ? 'ดูรายละเอียด' : 'ชำระค่าบริการ'}</NavLink>
           </div>
         )}
         <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"><Outlet /></main>

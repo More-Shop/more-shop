@@ -1,3 +1,4 @@
+import { isNativeApp, shareFile, shareLink } from '@/lib/native';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Copy, Download, ExternalLink, Image as ImageIcon, Maximize2, Printer, Share2, X } from 'lucide-react';
@@ -54,6 +55,7 @@ export default function QrShareModal({ open, onClose, title, heading, caption, u
   }
   function download() {
     if (!card) return;
+    if (isNativeApp) { void shareFile(card, fileName, `${heading}\n${url}`); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(card);
     a.download = fileName;
@@ -61,6 +63,10 @@ export default function QrShareModal({ open, onClose, title, heading, caption, u
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   async function share() {
+    if (isNativeApp) {
+      if (card) await shareFile(card, fileName, `${heading}\n${url}`); else await shareLink(url, storeName, heading);
+      return;
+    }
     const file = card ? new File([card], fileName, { type: 'image/png' }) : null;
     try {
       if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: storeName, text: `${heading}\n${url}` });

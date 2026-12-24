@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ChevronRight, LogOut, Plus, Store as StoreIcon } from 'lucide-react';
+import { ChevronRight, LogOut, Plus, Store as StoreIcon, UserCog } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { useStore } from '@/lib/store';
@@ -20,7 +20,10 @@ export default function StorePicker() {
           <h1 className="text-2xl font-bold">{APP_NAME}</h1>
           <p className="text-sm text-slate-500">{user?.email}</p>
         </div>
-        <button className="btn-ghost" onClick={() => supabase.auth.signOut()}><LogOut className="h-4 w-4" /> ออก</button>
+        <div className="flex gap-1">
+          <Link to="/account" className="btn-ghost"><UserCog className="h-4 w-4" /> บัญชี</Link>
+          <button className="btn-ghost" onClick={() => supabase.auth.signOut()}><LogOut className="h-4 w-4" /> ออก</button>
+        </div>
       </div>
       <h2 className="mb-3 font-semibold text-slate-700">เลือกร้าน</h2>
       <div className="space-y-2">

@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { platformLineApp } from '@/lib/liff';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { APP_NAME } from '@/lib/config';
+import { APP_NAME, publicBaseUrl } from '@/lib/config';
+import { isNativeApp } from '@/lib/native';
 import { ErrorBox, Field, Spinner } from '@/components/ui';
 
 type Mode = 'login' | 'signup' | 'forgot';
@@ -18,7 +19,10 @@ export default function Login({ admin = false }: { admin?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [liffId, setLiffId] = useState('');
-  useEffect(() => { if (!admin) void platformLineApp(() => supabase.rpc('public_line_app')).then((a) => setLiffId(a.liffId)); }, [admin]);
+  useEffect(() => { if (!admin && !isNativeApp) void platformLineApp(() => supabase.rpc('public_line_app')).then((a) => setLiffId(a.liffId)); }, [admin]);
+
+  // Links in e-mails must open the website (the app's own address only works inside the app).
+  const backUrl = () => (isNativeApp ? publicBaseUrl() : window.location.origin + window.location.pathname);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -29,13 +33,13 @@ export default function Login({ admin = false }: { admin?: boolean }) {
         if (error) throw error;
       } else if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({
-          email, password, options: { emailRedirectTo: window.location.origin + window.location.pathname, data: profile },
+          email, password, options: { emailRedirectTo: backUrl(), data: profile },
         });
         if (error) throw error;
         if (!data.session) setInfo('สมัครเรียบร้อย — กรุณายืนยันอีเมลจากกล่องจดหมาย จากนั้นรอผู้ดูแลระบบอนุมัติบัญชี');
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin + window.location.pathname,
+          redirectTo: backUrl(),
         });
         if (error) throw error;
         setInfo('ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่อีเมลแล้ว');
@@ -96,6 +100,7 @@ export default function Login({ admin = false }: { admin?: boolean }) {
           </div>
         </form>
         <p className="mt-4 text-center text-xs text-slate-400">แต่ละร้านใช้อีเมลและข้อมูลแยกกัน — เจ้าของร้านสามารถเพิ่มพนักงานด้วยอีเมลของพนักงานเอง</p>
+        {!admin && <p className="mt-2 text-center text-xs"><a className="text-slate-500 underline" href={`${publicBaseUrl()}#/privacy`} target="_blank" rel="noreferrer">นโยบายความเป็นส่วนตัว</a></p>}
       </div>
     </div>
   );

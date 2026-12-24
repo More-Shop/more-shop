@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Clock, LogOut, RefreshCw, ShieldOff } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -34,6 +35,7 @@ export default function AccountWaiting() {
           </button>
           <button className="btn-ghost" onClick={() => supabase.auth.signOut()}><LogOut className="h-4 w-4" /> ออกจากระบบ</button>
         </div>
+        <Link to="/account" className="mt-4 inline-block text-sm text-slate-500 underline">บัญชีของฉัน / ลบบัญชี</Link>
       </div>
     </div>
   );

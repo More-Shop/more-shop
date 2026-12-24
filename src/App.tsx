@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { StoreProvider, useStore } from '@/lib/store';
 import { AccountProvider, useAccount } from '@/lib/account';
@@ -13,6 +13,7 @@ import NotConfigured from '@/pages/NotConfigured';
 import Login from '@/pages/auth/Login';
 import StorePicker from '@/pages/StorePicker';
 import NewStore from '@/pages/NewStore';
+import AccountPage from '@/pages/AccountPage';
 
 const Dashboard = lazy(() => import('@/pages/admin/Dashboard'));
 const Pos = lazy(() => import('@/pages/admin/Pos'));
@@ -29,6 +30,8 @@ const PublicBooking = lazy(() => import('@/pages/public/PublicBooking'));
 const LineEntry = lazy(() => import('@/pages/public/LineEntry'));
 const BillStatus = lazy(() => import('@/pages/public/BillStatus'));
 const LineLogin = lazy(() => import('@/pages/LineLogin'));
+const PrivacyPage = lazy(() => import('@/pages/public/Policy').then((m) => ({ default: m.PrivacyPage })));
+const DeleteAccountPage = lazy(() => import('@/pages/public/Policy').then((m) => ({ default: m.DeleteAccountPage })));
 
 function RequireRole({ roles, feature: f, children }: { roles: ('owner' | 'manager' | 'staff')[]; feature?: FeatureKey; children: ReactNode }) {
   const { can, feature } = useStore();
@@ -39,8 +42,11 @@ function StaffArea() {
   const { session, loading } = useAuth();
   const account = useAccount();
   const { store, loading: storesLoading } = useStore();
+  const { pathname } = useLocation();
   if (loading || (session && (account.loading || storesLoading))) return <PageLoading />;
   if (!session) return <Login />;
+  // บัญชีของฉัน (ลบบัญชี) ต้องเปิดได้เสมอ แม้บัญชียังไม่อนุมัติหรือหมดอายุ
+  if (pathname === '/account') return <AccountPage />;
   const bill = account.billing;
   if (!account.isAdmin && account.status !== 'suspended' && bill?.enabled && bill.state !== 'off') {
     // ค่าบริการ: เจ้าของที่ยังไม่ชำระ / สมัครใหม่ → หน้าชำระเงิน; พนักงานของร้านที่ค้างชำระ → แจ้งให้บอกเจ้าของ
@@ -52,6 +58,7 @@ function StaffArea() {
     return (
       <Routes>
         <Route path="/new-store" element={<NewStore />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<StorePicker />} />
       </Routes>
     );
@@ -72,6 +79,7 @@ function StaffArea() {
         <Route path="staff" element={<RequireRole roles={['owner']}><Staff /></RequireRole>} />
         <Route path="settings" element={<RequireRole roles={[...mgr]}><Settings /></RequireRole>} />
         <Route path="billing" element={<Billing />} />
+        <Route path="account" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
@@ -92,6 +100,8 @@ export default function App() {
             <Route path="/s/:slug/line" element={<LineEntry />} />
             <Route path="/bill/:orderId" element={<BillStatus />} />
             <Route path="/line-login" element={<LineLogin />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/delete-account" element={<DeleteAccountPage />} />
             {/* Staff back office */}
             <Route path="/*" element={<AccountProvider><StoreProvider><StaffArea /></StoreProvider></AccountProvider>} />
           </Routes>

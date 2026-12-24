@@ -5,8 +5,10 @@ import './index.css';
 import { installGlobalErrorReporting } from './lib/errorlog';
 import { loadPlatformAppearance } from './lib/theme';
 import { supabase } from './lib/supabase';
+import { installNative } from './lib/native';
 
 installGlobalErrorReporting();
+installNative();
 void loadPlatformAppearance(async () => (await supabase.rpc('public_appearance')).data);
 
 // LINE LIFF endpoint URL is "<site>/?liff=<store-slug>" (hash fragments are
