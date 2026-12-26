@@ -657,7 +657,7 @@ function camSum(c) {
   var g = S.settings, d = S.d, r = rangeOf(d, g), pk = c.packages.filter(function (p) { return p.days === d.days; })[0];
   if (!pk) { $('#camSum').innerHTML = ''; return; }
   $('#camSum').innerHTML = filmTag(c) + '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + pk.days + ' วัน</span><span>' + money(pk.price) + '</span></div>' +
-    (c.deposit ? '<div class="ln"><span>ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span>' + money(c.deposit) + '</span></div>' : '') +
+    (c.deposit ? '<div class="ln"><span style="color:#c40000;font-weight:700">ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span style="color:#c40000;font-weight:700">' + money(c.deposit) + '</span></div>' : '') +
     '<div class="ln"><span>นับวันเช่า</span><span>' + (r ? thD(r.start, true) + ' → ' + thD(r.end, true) : 'ยังไม่ได้เลือกวัน') + '</span></div>' +
     '<div class="ln"><span>รับกล้อง</span><span>' + (r ? thD(r.pickDate, true) + (d.time ? ' ' + d.time + ' น.' : '') : '-') + '</span></div>' +
     '<div class="ln"><span>คืนกล้อง</span><span>' + retTxt(r) + '</span></div>' + rqLine(d, g) +
@@ -800,7 +800,7 @@ function sumHtml(c, d, g, x) {
   var r = rangeOf(d, g);
   return filmTag(c) + '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + d.days + ' วัน</span><span>' + money(x.rent) + '</span></div>' +
     (x.dis ? '<div class="ln dis"><span>ส่วนลด (' + esc(x.promo.name) + ')</span><span>−' + money(x.dis) + '</span></div>' : '') +
-    (x.deposit ? '<div class="ln"><span>ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span>' + money(x.deposit) + '</span></div>' : '') +
+    (x.deposit ? '<div class="ln"><span style="color:#c40000;font-weight:700">ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span style="color:#c40000;font-weight:700">' + money(x.deposit) + '</span></div>' : '') +
     (d.ship ? '<div class="ln"><span>ค่าส่ง / นัดรับ</span><span>' + (d.ship === 'grab' || d.ship === 'lineman' ? 'จ่ายกับคนขับ' : d.ship === 'delivery' && !d.quote ? 'ยังไม่ได้คำนวณ' : money(x.fee)) + '</span></div>' : '') +
     '<div class="ln"><span>นับวันเช่า</span><span>' + thD(r.start, true) + ' → ' + thD(r.end, true) + '</span></div>' +
     '<div class="ln"><span>รับกล้อง</span><span>' + thD(r.pickDate, true) + ' ' + d.time + ' น.</span></div>' +
@@ -916,7 +916,7 @@ function drawPay(v, p) {
     '<dt>วิธีรับ</dt><dd>' + esc(v.shipLabel) + '</dd></dl>' +
     '<div class="sum" style="margin-top:12px"><div class="ln"><span>ค่าเช่า</span><span>' + money(v.rent) + '</span></div>' +
     (v.discount ? '<div class="ln dis"><span>ส่วนลด (' + esc(v.promo ? v.promo.name : '') + ')</span><span>−' + money(v.discount) + '</span></div>' : '') +
-    (v.deposit ? '<div class="ln"><span>ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span>' + money(v.deposit) + '</span></div>' : '') +
+    (v.deposit ? '<div class="ln"><span style="color:#c40000;font-weight:700">ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span style="color:#c40000;font-weight:700">' + money(v.deposit) + '</span></div>' : '') +
     (v.shipFee ? '<div class="ln"><span>ค่าส่ง / นัดรับ</span><span>' + money(v.shipFee) + '</span></div>' : '') +
     '<div class="tot"><span class="h3">รวม</span><b>' + money(v.total) + '</b></div></div>' +
     '<p class="xs muted" style="margin:10px 0 0">หน้านี้เปิดกลับมาได้จากเมนู "การจองของฉัน"</p></div>';
