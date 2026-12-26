@@ -519,7 +519,7 @@ function drawCam(c) {
     '<p id="calHint" style="margin:0 0 8px;font-weight:700"></p><div class="cal" id="cal"><div class="calh"><button class="calnav" id="calP" aria-label="เดือนก่อน">' + ic('back', 's20') + '</button><b id="calT"></b>' +
     '<button class="calnav" id="calN" aria-label="เดือนถัดไป"><svg class="ic s20" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>' +
     '<div class="calg" id="calg"><div class="sk" style="grid-column:1/-1;height:240px"></div></div>' +
-    '<div class="leg"><span><i style="background:#ecf7ef;border:1px solid #9fd3ae"></i>ว่าง</span><span><i style="background:#fff7e0;box-shadow:inset 0 -3px 0 #f2b233"></i>ว่างบางเวลา</span><span><i style="background:#fde8e6"></i>เต็มทุกเวลา</span><span><i style="background:var(--primary)"></i>วันเริ่มเช่า</span><span><i style="background:#bae6fd"></i>ช่วงที่เช่า</span>' + (g.allowEarly ? '<span><i style="background:#fde68a"></i>รับล่วงหน้า</span>' : '') + '</div></div>' +
+    '<div class="leg"><span><i style="background:#ecf7ef;border:1px solid #9fd3ae"></i>ว่าง</span><span><i style="background:#fff7e0;box-shadow:inset 0 -3px 0 #f2b233"></i>ว่างบางเวลา</span><span><i style="background:#fde8e6"></i>เต็มทุกเวลา</span><span><i style="background:var(--primary)"></i>วันเริ่ม / ช่วงที่เช่า</span><span><i style="background:#c40000"></i>วันคืน</span>' + (g.allowEarly ? '<span><i style="background:#fde68a"></i>รับล่วงหน้า</span>' : '') + '</div></div>' +
     '<hr class="sep"><h2 class="sec-t">4. เวลารับกล้อง</h2><p class="sec-d">รับวันแรกของการเช่า</p>' +
     '<label class="fld" style="margin-top:12px"><span class="lb">เวลารับ <span id="winT"></span></span><select class="in" id="pTime"></select></label>' +
     '<p class="xs muted" id="pHint" style="margin:6px 0 0"></p>' +
@@ -644,7 +644,9 @@ function drawCal(c) {
     else { cls += ' free'; lab += ' ว่าง'; }
     if (day === S.today) cls += ' today';
     var dis = cls.indexOf('past') > 0 || cls.indexOf('full') > 0;
-    h += '<button class="' + cls + '" data-day="' + day + '" aria-label="' + esc(lab) + '"' + (dis ? ' aria-disabled="true"' : '') + '>' + k + '</button>';
+    var bg = r && day === r.start ? 'var(--primary)' : r && !d.picking && day === r.end ? '#c40000' : r && !d.picking && day > r.start && day < r.end ? 'var(--primary)' : '';
+    if (bg === '#c40000') lab += ' วันคืน';
+    h += '<button class="' + cls + '"' + (bg ? ' style="background:' + bg + ';color:#fff"' : '') + ' data-day="' + day + '" aria-label="' + esc(lab) + '"' + (dis ? ' aria-disabled="true"' : '') + '>' + k + '</button>';
   }
   el.innerHTML = h;
   $$('.cd', el).forEach(function (b) { b.onclick = function () {
