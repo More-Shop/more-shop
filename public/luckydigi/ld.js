@@ -780,15 +780,18 @@ function qOut(c) {
 function upSlot(id, label, hint, req, val) {
   return '<label class="up' + (val ? ' done' : '') + '" id="' + id + '"><span class="th">' + (val ? '<img src="' + esc(val) + '" alt="">' : ic('upload', 's20')) + '</span>' +
     '<span style="flex:1;min-width:0"><b>' + esc(label) + (req ? ' <span class="req">*</span>' : '') + '</b><span>' + (val ? '✓ แนบแล้ว · แตะเพื่อเปลี่ยนรูป' : esc(hint || 'แตะเพื่อถ่ายรูปหรือเลือกรูป')) + '</span></span>' +
-    '<input type="file" accept="image/*"></label>';
+    '<input type="file" accept="image/*"></label>' +
+    (/แคป/.test(label) ? '' : '<label class="btn out block" id="shot_' + id + '" style="margin-top:-4px">' + ic('camera', 's20') + 'เปิดกล้องถ่ายรูป<input type="file" accept="image/*" capture="environment" hidden></label>');
 }
 function bindUp(id, cb) {
   var el = $('#' + id); if (!el) return;
-  $('input', el).onchange = function () {
+  var pick = function () {
     var f = this.files && this.files[0]; if (!f) return;
     var done = busy('กำลังเตรียมรูป…', 'ย่อรูปให้ส่งได้เร็วขึ้น');
     compress(f, 1400, 0.82).then(function (u) { done(); cb(u); }).catch(function (e) { done(); toast(niceErr(e), false); });
   };
+  $('input', el).onchange = pick;
+  if ($('#shot_' + id)) $('#shot_' + id + ' input').onchange = pick;
 }
 function drawDocs() {
   var g = S.settings, d = S.d;
