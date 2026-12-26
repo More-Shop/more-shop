@@ -940,7 +940,7 @@ function drawPay(v, p) {
     '<div class="amt"><small>ยอดที่ต้องโอน</small><b>' + money(v.total) + '</b></div>' +
     (qr ? '<div class="qr"><img src="' + qr + '" alt="QR พร้อมเพย์ ยอด ' + esc(money(v.total)) + '"></div><p class="pp">' + ic('qr', 's16') + 'สแกนจ่ายด้วยแอปธนาคาร · ยอดเงินใส่ไว้ให้แล้ว</p>' : '') +
     (pay.accountNo ? '<div class="acc" style="margin-top:14px"><span class="oi" style="width:40px;height:40px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center">' + ic('bank', 's20') + '</span>' +
-      '<div style="flex:1;min-width:0"><div class="xs muted">' + esc(pay.bankName || 'บัญชีธนาคาร') + '</div><div class="no">' + esc(pay.accountNo) + '</div><div class="sm">' + esc(pay.accountName || '') + '</div></div>' +
+      '<div style="flex:1;min-width:0">' + (/พาณิชย์|พานิช|กสิกร|กรุงไทย|กรุงเทพ|กรุงศรี|ออมสิน|ทหารไทย/.test(pay.accountName || '') ? '' : '<div class="xs muted">' + esc(pay.bankName || 'บัญชีธนาคาร') + '</div>') + '<div class="no">' + esc(pay.accountNo) + '</div><div class="sm">' + esc(pay.accountName || '') + '</div></div>' +
       '<button class="btn out sm" id="cpAcc">' + ic('copy', 's18') + 'คัดลอก</button></div>' : '') +
     (pay.promptpay ? '<div class="row between" style="margin-top:8px"><span class="sm muted">พร้อมเพย์ ' + esc(pay.promptpay) + '</span><button class="btn ghost sm" id="cpPp">' + ic('copy', 's18') + 'คัดลอก</button></div>' : '') +
     (!qr && !pay.accountNo ? '<div class="box warn">ร้านยังไม่ได้ใส่ข้อมูลบัญชี กรุณาติดต่อร้าน' + (v.contact ? ': ' + esc(v.contact) : '') + '</div>' : '') +
