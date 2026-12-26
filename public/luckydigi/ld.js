@@ -354,10 +354,10 @@ function vHome() {
   });
 }
 // กฎการจอง (ต้องตรงกับ Apps Script)
-var MAX_AHEAD = 3, GRACE_H = 2, MEET_FROM = '19:00', MEET_TO = '21:00';
+var MAX_AHEAD = 2, GRACE_H = 2, MEET_FROM = '19:00', MEET_TO = '21:00';
 var METHOD_NAME = { meet: 'นัดรับคลองหก ราชมงคล', grab: 'ส่งแมส' };
 function applyRules(s) {
-  s.maxAhead = MAX_AHEAD; s.allowEarly = false; s.promos = []; s.pickupFrom = MEET_FROM; s.pickupTo = MEET_TO;
+  s.maxAhead = MAX_AHEAD; s.allowEarly = false; s.promos = (s.promos || []).filter(function (p) { return p.id !== 'p1' && p.id !== 'p2'; }); s.pickupFrom = MEET_FROM; s.pickupTo = MEET_TO;
   s.ship = { meet: { on: true, fee: Number(s.ship && s.ship.meet && s.ship.meet.fee) || 0 }, grab: { on: true } };
   return s;
 }
@@ -700,7 +700,8 @@ function drawForm(c) {
     '<label class="fld"><span class="lb">LINE ID <span class="req">*</span></span><input class="in" id="fLine" autocomplete="off" value="' + esc(d.lineId) + '"><span class="hint">ร้านจะใช้ติดต่อเรื่องนัดรับ-คืนกล้อง</span></label></div></div>' +
     '<hr class="sep"><h2 class="sec-t">วิธีรับกล้อง</h2><p class="sec-d">ถ้าต้องการเปลี่ยน กด "กลับไปเลือกวัน"</p><div class="opts" id="ships"></div><div id="shipSub"></div>' +
     '<hr class="sep"><h2 class="sec-t">เอกสารยืนยันตัวตน</h2><p class="sec-d">ใช้ยืนยันตัวตนก่อนรับกล้องเท่านั้น ร้านเก็บเป็นความลับ</p><div class="stack" id="docs"></div>' +
-    '<hr class="sep"><h2 class="sec-t">โปรโมชั่น</h2><div style="background:#ffe234;color:#c40000;border:2px solid #c40000;border-radius:14px;padding:14px;text-align:center;font-size:19px;font-weight:700">โปรเปิดร้าน ส่งฟรี ราชมงคลคลองหก</div>' +
+    '<hr class="sep"><h2 class="sec-t">โปรโมชั่น</h2><div style="background:#ffe234;color:#c40000;border:2px solid #c40000;border-radius:14px;padding:14px;text-align:center;font-size:19px;font-weight:700">' + (Number(g.ship.meet.fee) ? 'โปรเปิดร้าน ส่งคลองหกเพียง ' + money(g.ship.meet.fee) : 'โปรเปิดร้าน ส่งฟรี ราชมงคลคลองหก') + '</div>' +
+    ((g.promos || []).length ? '<p class="sec-d" style="margin-top:12px">เลือกได้ 1 โปรโมชั่น · ลดจากค่าเช่ากล้อง</p><div class="opts" id="promos"></div><div id="proofBox"></div>' : '') +
     '<hr class="sep"><div id="fSum"></div>' +
     (g.terms ? '<label class="chk" style="margin-top:10px"><input type="checkbox" id="fAgree"><span class="sm">ยอมรับเงื่อนไขการเช่า<br><span class="muted" style="white-space:pre-wrap">' + esc(g.terms) + '</span></span></label>' : '') +
     '<div class="nextbar"><button class="btn pri lg block" id="fNext">ไปต่อ: ตรวจสอบและยืนยันการจอง</button></div></div>';
@@ -1216,21 +1217,14 @@ function aSettings() {
     f('sTerms', 'เงื่อนไขการเช่า (ลูกค้าต้องติ๊กยอมรับ)', s.terms, { ta: 1 }) + '</div></div>' +
     '<div class="card"><h2 class="sec-t">การชำระเงิน (100% ของยอด)</h2><div class="stack"><div class="grid2">' + f('sPp', 'พร้อมเพย์ (สร้าง QR พร้อมยอดเงิน)', s.promptpay, { ph: 'เบอร์โทร หรือเลขบัตรประชาชน' }) + f('sBank', 'ธนาคาร', s.bankName) +
     f('sAcc', 'เลขที่บัญชี', s.accountNo) + f('sAccName', 'ชื่อบัญชี', s.accountName) + '</div>' + f('sHold', 'กันคิวไว้รอแนบสลิป (นาที)', s.holdMin, { type: 'number', hint: 'เกินเวลานี้ระบบปล่อยวันที่ให้คนอื่นจองได้' }) + '</div></div>' +
-    '<div class="card"><h2 class="sec-t">วันและเวลา</h2><div class="stack"><div class="grid2">' + f('sFrom', 'รับกล้องวันแรก ตั้งแต่', s.pickupFrom, { type: 'time' }) + f('sTo', 'ถึง', s.pickupTo, { type: 'time' }) + '</div>' +
-    tg('sEarly', 'ให้รับล่วงหน้าเย็นวันก่อนได้ (ไม่คิดเป็นวันเพิ่ม)', s.allowEarly) + '<div class="grid2">' + f('sEFrom', 'รับล่วงหน้า ตั้งแต่', s.earlyFrom, { type: 'time' }) + f('sETo', 'ถึง', s.earlyTo, { type: 'time' }) + '</div>' +
-    '<div class="box">' + ic('ret', 's16') + ' คืนกล้อง = ครบ 24 ชม. ต่อวันเช่า นับจากเวลาที่ลูกค้ารับ (รับล่วงหน้าเย็นวันก่อน นับจากเวลาเปิดรับของวันแรก)</div>' +
+    '<div class="card"><h2 class="sec-t">วันและเวลา</h2><div class="stack">' +
+    '<div class="box info">จองล่วงหน้าได้ไม่เกิน <b>' + MAX_AHEAD + ' วัน</b><br>นัดรับคลองหก เวลา <b>' + MEET_FROM + '–' + MEET_TO + ' น.</b> · ส่งแมส ลูกค้าเลือกเวลาเอง<br>เวลาคืน = 24 ชม. ต่อวันเช่า และเลทได้อีก <b>' + GRACE_H + ' ชม.</b></div>' +
     tg('sRetReq', 'ให้ลูกค้าขอเวลาคืนเองได้ (ร้านกดอนุมัติ / ไม่อนุมัติ)', s.allowReturnReq !== false) +
-    '<div class="grid2">' + f('sLead', 'ต้องจองล่วงหน้าอย่างน้อย (วัน)', s.minLead, { type: 'number', hint: '0 = จองวันนี้ได้' }) + f('sAhead', 'จองล่วงหน้าได้ไม่เกิน (วัน)', s.maxAhead, { type: 'number' }) + '</div>' +
+    '<div class="grid2">' + f('sLead', 'ต้องจองล่วงหน้าอย่างน้อย (วัน)', s.minLead, { type: 'number', hint: '0 = จองวันนี้ได้' }) + '</div>' +
     '<div class="grid2">' + f('sGap', 'พักกล้องหลังคืน (วัน)', s.gapDays || 0, { type: 'number', hint: '0–7 วัน' }) + f('sGapH', 'และ (ชั่วโมง)', s.gapHours || 0, { type: 'number', hint: '0–23 ชม. · เวลาเช็ก / ทำความสะอาดก่อนคนต่อไปรับ' }) + '</div></div></div>' +
     '<div class="card"><h2 class="sec-t">วิธีรับกล้อง</h2><div class="stack">' +
-    tg('shPick', 'รับเองที่ร้าน', sh.pickup.on) + f('sPlace', 'ที่ตั้งร้าน / จุดรับกล้อง (แสดงให้ลูกค้า)', s.shopPlace) +
-    tg('shMeet', 'นัดรับ', sh.meet.on) + '<div class="grid2">' + f('sMeetFee', 'ค่านัดรับ (บาท)', sh.meet.fee, { type: 'number' }) + f('sSpots', 'จุดนัดรับที่สะดวก', sh.meet.spots, { ph: 'เช่น BTS อโศก, MRT ลาดพร้าว' }) + '</div>' +
-    tg('shDel', 'ร้านส่งให้ คิดค่าส่งตามระยะทาง (Google Maps)', sh.delivery.on) +
-    f('sOrigin', 'ที่อยู่ร้าน / จุดเริ่มต้นคำนวณระยะทาง', s.origin, { ph: 'ที่อยู่ หรือพิกัด เช่น 13.7563,100.5018', hint: 'เปิด Google Maps กดค้างที่ร้าน แล้วคัดลอกพิกัดมาวางได้' }) +
-    '<div class="grid2">' + f('sBase', 'ค่าส่งเริ่มต้น (บาท)', sh.delivery.base, { type: 'number' }) + f('sPerKm', 'บาท / กิโลเมตร', sh.delivery.perKm, { type: 'number' }) +
-    f('sFreeKm', 'กี่ กม. แรกไม่คิดเพิ่ม', sh.delivery.freeKm, { type: 'number' }) + f('sMaxKm', 'ส่งไกลสุด (กม.) · 0 = ไม่จำกัด', sh.delivery.maxKm, { type: 'number' }) + '</div>' +
-    f('sRound', 'ปัดค่าส่งขึ้นทีละ (บาท)', sh.delivery.round, { type: 'number' }) + '<p class="hint" id="feeEx"></p>' +
-    tg('shGrab', 'ส่งผ่าน Grab (ลูกค้าจ่ายค่าส่งกับคนขับ)', sh.grab.on) + tg('shLm', 'ส่งผ่าน LINE MAN (ลูกค้าจ่ายค่าส่งกับคนขับ)', sh.lineman.on) + '</div></div>' +
+    '<div class="box info">หน้าร้านมี 2 แบบ: <b>นัดรับคลองหก ราชมงคล</b> และ <b>ส่งแมส</b> (ลูกค้าจ่ายค่าส่งเอง)</div>' +
+    '<div class="grid2">' + f('sMeetFee', 'ค่านัดรับ (บาท)', sh.meet.fee, { type: 'number', hint: '0 = ฟรี' }) + '</div></div></div>' +
     '<div class="card"><h2 class="sec-t">เอกสารยืนยันตัวตนที่ขอจากลูกค้า</h2><div class="stack" id="sDocs"></div><button class="btn ghost sm" id="sDocAdd" style="margin-top:8px">' + ic('plus', 's18') + 'เพิ่มเอกสาร</button></div>' +
     '<div class="card"><h2 class="sec-t">โปรโมชั่น</h2><p class="sec-d">ลูกค้าเลือกได้ 1 โปร ลดจากค่าเช่า (ไม่ลดค่ามัดจำ / ค่าส่ง)</p><div class="stack" id="sPromos"></div><button class="btn ghost sm" id="sPrAdd" style="margin-top:8px">' + ic('plus', 's18') + 'เพิ่มโปรโมชั่น</button></div>' +
     '<div class="card"><h2 class="sec-t">รหัสผ่านแอดมิน</h2><div class="grid2">' + f('sOldPw', 'รหัสผ่านเดิม', '', { type: 'password' }) + f('sNewPw', 'รหัสผ่านใหม่', '', { type: 'password' }) + '</div><button class="btn out sm" id="sPwGo" style="margin-top:10px">เปลี่ยนรหัสผ่าน</button></div>' +
@@ -1262,13 +1256,7 @@ function aSettings() {
     bind('data-po', 'note', function (x) { return x.value; }); bind('data-pf', 'proof', function (x) { return x.checked; }); bind('data-p1', 'once', function (x) { return x.checked; }); bind('data-pon', 'on', function (x) { return x.checked; });
     $$('[data-px]').forEach(function (x) { x.onclick = function () { s.promos.splice(+x.dataset.px, 1); promos(); }; });
   }
-  function feeEx() {
-    var d = { base: +$('#sBase').value || 0, perKm: +$('#sPerKm').value || 0, freeKm: +$('#sFreeKm').value || 0, round: +$('#sRound').value || 1 };
-    var fee = function (km) { var x = d.base + d.perKm * Math.max(0, km - d.freeKm); return Math.ceil(x / d.round - 1e-9) * d.round; };
-    $('#feeEx').textContent = 'ตัวอย่าง: 3 กม. = ' + money(fee(3)) + ' · 8 กม. = ' + money(fee(8)) + ' · 15 กม. = ' + money(fee(15));
-  }
-  docs(); promos(); feeEx();
-  ['#sBase', '#sPerKm', '#sFreeKm', '#sRound'].forEach(function (k) { $(k).oninput = feeEx; });
+  docs(); promos();
   $('#sDocAdd').onclick = function () { s.docs.push({ key: '', label: '', hint: '', req: false }); docs(); };
   $('#sPrAdd').onclick = function () { s.promos.push({ id: '', name: '', type: 'pct', value: 10, note: '', proof: false, once: false, on: true }); promos(); };
   $('#sLogo').onchange = function () {
@@ -1288,12 +1276,12 @@ function aSettings() {
     var f2 = {
       shopName: v('#sName'), tagline: v('#sTag'), contact: v('#sContact'), terms: v('#sTerms'),
       promptpay: v('#sPp'), bankName: v('#sBank'), accountNo: v('#sAcc'), accountName: v('#sAccName'), holdMin: v('#sHold'),
-      pickupFrom: v('#sFrom'), pickupTo: v('#sTo'), allowEarly: c('#sEarly'), earlyFrom: v('#sEFrom'), earlyTo: v('#sETo'),
-      allowReturnReq: c('#sRetReq'), minLead: v('#sLead'), maxAhead: v('#sAhead'), gapDays: v('#sGap'), gapHours: v('#sGapH'),
-      shopPlace: v('#sPlace'), origin: v('#sOrigin'),
-      ship: { pickup: { on: c('#shPick') }, meet: { on: c('#shMeet'), fee: v('#sMeetFee'), spots: v('#sSpots') },
-        delivery: { on: c('#shDel'), base: v('#sBase'), perKm: v('#sPerKm'), freeKm: v('#sFreeKm'), maxKm: v('#sMaxKm'), round: v('#sRound') },
-        grab: { on: c('#shGrab') }, lineman: { on: c('#shLm') } },
+      pickupFrom: MEET_FROM, pickupTo: MEET_TO, allowEarly: false, earlyFrom: s.earlyFrom, earlyTo: s.earlyTo,
+      allowReturnReq: c('#sRetReq'), minLead: v('#sLead'), maxAhead: s.maxAhead, gapDays: v('#sGap'), gapHours: v('#sGapH'),
+      shopPlace: s.shopPlace, origin: s.origin,
+      ship: { pickup: { on: false }, meet: { on: true, fee: v('#sMeetFee'), spots: sh.meet.spots },
+        delivery: Object.assign({}, sh.delivery, { on: false }),
+        grab: { on: true }, lineman: { on: false } },
       docs: s.docs, promos: s.promos
     };
     var btn = this; setLoading(btn, true, 'กำลังบันทึก…');
