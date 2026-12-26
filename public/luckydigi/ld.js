@@ -393,7 +393,7 @@ function drawHome() {
     return;
   }
   $('#cgrid').innerHTML = S.cams.map(function (c) {
-    return '<button class="cc" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' เริ่มต้น ' + money(perDay(c)) + ' ต่อวัน') + '"><div class="cimg">' +
+    return '<button class="cc" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' เริ่มต้น ' + money(firstPk(c).price) + ' ต่อวัน') + '"><div class="cimg">' +
       (c.images[0] ? '<img src="' + esc(c.images[0]) + '" alt="" loading="lazy">' : '<span class="noimg">' + ic('camera') + '</span>') +
       (c.brand ? '<span class="brand">' + esc(c.brand) + '</span>' : '') + '</div>' +
       '<span class="nm">' + esc(c.name) + '</span>' + (c.subtitle ? '<span class="sub">' + esc(c.subtitle) + '</span>' : '') +
@@ -1063,6 +1063,17 @@ function aMatch(b, f, today) {
   if (f === 'closed') return b.status === 'expired' || b.status === 'cancelled';
   return b.status === f;
 }
+// สรุปว่ากล้องที่ส่งออกไปแล้วอยู่กับใคร ที่ไหน ต้องคืนเมื่อไร
+function holders(list, today) {
+  var out = list.filter(function (b) { return b.status === 'out'; }).sort(function (x, y) { return (x.return_date + x.return_time).localeCompare(y.return_date + y.return_time); });
+  return '<div class="card" style="margin-bottom:12px"><h2 class="sec-t">กล้องอยู่กับใครตอนนี้ (' + out.length + ')</h2>' + (out.length ? out.map(function (b) {
+    var late = b.return_date < today;
+    return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>' + esc((b.camera || {}).name || '-') + '</b> → ' + esc(b.renter_name) +
+      '<div class="sm"><a href="tel:' + esc(b.phone) + '">' + esc(b.phone) + '</a>' + (b.line_id ? ' · LINE ' + esc(b.line_id) : '') + '</div>' +
+      '<div class="sm">ที่: ' + esc(b.ship_label) + (b.meet_note ? ' · ' + esc(b.meet_note) : '') + (b.address ? ' · ' + esc(b.address) : '') + '</div>' +
+      '<div class="sm"' + (late ? ' style="color:var(--danger);font-weight:700"' : '') + '>' + (late ? 'เลยกำหนด! ' : '') + 'คืน ' + thD(b.return_date, true) + ' ' + esc(b.return_time) + ' น.</div></div>';
+  }).join('') : '<p class="hint">ไม่มีกล้องอยู่ข้างนอก</p>') + '</div>';
+}
 function aBookings() {
   var a = S.ad, today = a.today;
   var q = String(S.aQ || '').toLowerCase().replace(/\s+/g, '');
@@ -1071,7 +1082,7 @@ function aBookings() {
   var list = base.filter(function (b) { return aMatch(b, S.aFilter, today); });
   if (S.aFilter === 'paid') list.sort(function (x, y) { return (x.pickup_date + x.pickup_time).localeCompare(y.pickup_date + y.pickup_time); });
   if (S.aFilter === 'out' || S.aFilter === 'due') list.sort(function (x, y) { return x.return_date.localeCompare(y.return_date); });
-  $('#aBody').innerHTML = '<label class="fld"><input class="in" id="aQ" type="search" placeholder="ค้นหา เลขที่ / ชื่อ / เบอร์ / กล้อง" value="' + esc(S.aQ) + '"></label>' +
+  $('#aBody').innerHTML = holders(a.bookings, today) + '<label class="fld"><input class="in" id="aQ" type="search" placeholder="ค้นหา เลขที่ / ชื่อ / เบอร์ / กล้อง" value="' + esc(S.aQ) + '"></label>' +
     '<div class="tabs" style="margin-top:10px">' + AF.map(function (f) { return '<button class="chip" data-f="' + f[0] + '" aria-pressed="' + (S.aFilter === f[0]) + '">' + f[1] + ' <span class="n">' + cnt[f[0]] + '</span></button>'; }).join('') + '</div>' +
     '<div class="list two">' + (list.length ? list.map(function (b) { return bkCard(b, today); }).join('') : '<div class="empty">' + ic('cal') + '<p>ไม่มีรายการในหมวดนี้</p></div>') + '</div>';
   $('#aQ').oninput = function () { S.aQ = this.value; var p = this.selectionStart; aBookings(); var i = $('#aQ'); i.focus(); i.setSelectionRange(p, p); };
@@ -1086,7 +1097,7 @@ function bkCard(b, today) {
   if (rqP) acts += '<button class="btn ok sm" data-ba="retok" data-id="' + b.id + '">' + ic('check', 's18') + 'อนุมัติเวลาคืน</button><button class="btn out sm" data-ba="retno" data-id="' + b.id + '">ไม่อนุมัติ</button>';
   var noAck = b.status === 'paid' && b.ack_at === '';
   if (noAck) acts += '<button class="btn pri sm" data-ba="ack" data-id="' + b.id + '">' + ic('check', 's18') + 'รับจองแล้ว</button>';
-  if (b.status === 'paid' && !noAck) acts += '<button class="btn pri sm" data-ba="out" data-id="' + b.id + '">' + ic('check', 's18') + 'ลูกค้ารับกล้องแล้ว</button>';
+  if (b.status === 'paid' && !noAck) acts += '<button class="btn pri sm" data-ba="out" data-id="' + b.id + '">' + ic('check', 's18') + 'ส่งกล้องถึงผู้เช่าแล้ว</button>';
   if (b.status === 'out' || b.status === 'paid') acts += '<button class="btn ok sm" data-ba="return" data-id="' + b.id + '">' + ic('ret', 's18') + 'คืนกล้องแล้ว</button>';
   if (b.status === 'returned' && Number(b.deposit) && !b.deposit_back_at) acts += '<button class="btn pri sm" data-ba="deposit" data-id="' + b.id + '">คืนมัดจำแล้ว</button>';
   if (b.status === 'out') acts += '<button class="btn ghost sm" data-ba="unout" data-id="' + b.id + '">ย้อนสถานะ</button>';
@@ -1125,7 +1136,7 @@ function bkAction(id, act, btn) {
   }
   var cfg = {
     ack: ['รับการจองนี้?', b.renter_name + ' · ' + (b.camera || {}).name + '\nลูกค้าจะเห็นข้อมูลการจองหลังกด', 'รับจองแล้ว'],
-    out: ['บันทึกว่าลูกค้ารับกล้องแล้ว?', b.renter_name + ' · ' + (b.camera || {}).name, 'บันทึก'],
+    out: ['บันทึกว่าส่งกล้องถึงผู้เช่าแล้ว?', b.renter_name + ' · ' + (b.camera || {}).name, 'บันทึก'],
     return: ['บันทึกว่าคืนกล้องแล้ว?', 'ตรวจสภาพกล้องและอุปกรณ์ครบก่อนกด' + (Number(b.deposit) ? '\nค่ามัดจำ ' + money(b.deposit) + ' ต้องโอนคืนลูกค้า' : ''), 'คืนกล้องแล้ว'],
     deposit: ['บันทึกว่าคืนมัดจำแล้ว?', 'โอนคืน ' + money(b.deposit) + ' ให้ ' + b.renter_name, 'คืนมัดจำแล้ว'],
     unout: ['ย้อนเป็น "รอรับกล้อง"?', '', 'ย้อนสถานะ'], unreturn: ['ย้อนเป็น "กำลังเช่า"?', '', 'ย้อนสถานะ'],
