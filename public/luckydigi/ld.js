@@ -357,7 +357,7 @@ function vHome() {
 var MAX_AHEAD = 2, GRACE_H = 2, MEET_FROM = '19:00', MEET_TO = '21:00';
 var METHOD_NAME = { meet: 'นัดรับคลองหก ราชมงคล', grab: 'ส่งแมส' };
 function applyRules(s) {
-  s.maxAhead = MAX_AHEAD; s.allowEarly = false; s.promos = (s.promos || []).filter(function (p) { return p.id !== 'p1' && p.id !== 'p2'; }); s.pickupFrom = MEET_FROM; s.pickupTo = MEET_TO;
+  s.maxAhead = MAX_AHEAD; s.allowEarly = false; s.promos = s.promos || []; s.pickupFrom = MEET_FROM; s.pickupTo = MEET_TO;
   s.ship = { meet: { on: true, fee: Number(s.ship && s.ship.meet && s.ship.meet.fee) || 0 }, grab: { on: true } };
   return s;
 }
@@ -676,11 +676,13 @@ function zoom(u) {
 
 // ---------- ข้อมูลผู้เช่า + รับ-ส่ง + เอกสาร + โปร ----------
 var SHIPIC = { pickup: 'store', meet: 'pin', delivery: 'truck', grab: 'bike', lineman: 'bike' };
+function shipPromo(p) { return !!p && (p.type === 'ship' || (p.type === 'baht' && /ค่าส่ง|ส่งฟรี/.test(p.name))); }
+function promoDis(p, rent, fee) { return shipPromo(p) ? Math.min(Number(p.value) || 0, fee) : p.type === 'pct' ? Math.round(rent * p.value / 100) : Math.min(p.value, rent); }
 function calc(c, d, g) {
   var pk = c.packages.filter(function (p) { return p.days === d.days; })[0] || { price: 0 };
   var rent = pk.price, dis = 0, pr = (g.promos || []).filter(function (p) { return p.id === d.promoId; })[0];
-  if (pr) dis = pr.type === 'pct' ? Math.round(rent * pr.value / 100) : Math.min(pr.value, rent);
   var fee = d.ship === 'meet' ? Number(g.ship.meet.fee) || 0 : d.ship === 'delivery' && d.quote ? d.quote.fee : 0;
+  if (pr) dis = promoDis(pr, rent, fee);
   return { rent: rent, dis: dis, promo: pr, deposit: c.deposit, fee: fee, total: rent - dis + c.deposit + fee };
 }
 function vForm() {
@@ -700,8 +702,8 @@ function drawForm(c) {
     '<label class="fld"><span class="lb">LINE ID <span class="req">*</span></span><input class="in" id="fLine" autocomplete="off" value="' + esc(d.lineId) + '"><span class="hint">ร้านจะใช้ติดต่อเรื่องนัดรับ-คืนกล้อง</span></label></div></div>' +
     '<hr class="sep"><h2 class="sec-t">วิธีรับกล้อง</h2><p class="sec-d">ถ้าต้องการเปลี่ยน กด "กลับไปเลือกวัน"</p><div class="opts" id="ships"></div><div id="shipSub"></div>' +
     '<hr class="sep"><h2 class="sec-t">เอกสารยืนยันตัวตน</h2><p class="sec-d">ใช้ยืนยันตัวตนก่อนรับกล้องเท่านั้น ร้านเก็บเป็นความลับ</p><div class="stack" id="docs"></div>' +
-    '<hr class="sep"><h2 class="sec-t">โปรโมชั่น</h2><div style="background:#ffe234;color:#c40000;border:2px solid #c40000;border-radius:14px;padding:14px;text-align:center;font-size:19px;font-weight:700">' + (Number(g.ship.meet.fee) ? 'โปรเปิดร้าน ส่งคลองหกเพียง ' + money(g.ship.meet.fee) : 'โปรเปิดร้าน ส่งฟรี ราชมงคลคลองหก') + '</div>' +
-    ((g.promos || []).length ? '<p class="sec-d" style="margin-top:12px">เลือกได้ 1 โปรโมชั่น · ลดจากค่าเช่ากล้อง</p><div class="opts" id="promos"></div><div id="proofBox"></div>' : '') +
+    '<hr class="sep"><h2 class="sec-t">โปรโมชั่น</h2>' + ((g.promos || []).length ? '' : '<div style="background:#ffe234;color:#c40000;border:2px solid #c40000;border-radius:14px;padding:14px;text-align:center;font-size:19px;font-weight:700">' + (Number(g.ship.meet.fee) ? 'โปรเปิดร้าน ส่งคลองหกเพียง ' + money(g.ship.meet.fee) : 'โปรเปิดร้าน ส่งฟรี ราชมงคลคลองหก') + '</div>') +
+    ((g.promos || []).length ? '<p class="sec-d" style="margin-top:12px">แตะเลือกโปรที่ต้องการใช้ (เลือกได้ 1 โปร)</p><div class="opts" id="promos"></div><div id="proofBox"></div>' : '') +
     '<hr class="sep"><div id="fSum"></div>' +
     (g.terms ? '<label class="chk" style="margin-top:10px"><input type="checkbox" id="fAgree"><span class="sm">ยอมรับเงื่อนไขการเช่า<br><span class="muted" style="white-space:pre-wrap">' + esc(g.terms) + '</span></span></label>' : '') +
     '<div class="nextbar"><button class="btn pri lg block" id="fNext">ไปต่อ: ตรวจสอบและยืนยันการจอง</button></div></div>';
@@ -727,6 +729,7 @@ function drawShips(c, ships) {
       (d.ship === 'delivery' ? '<div class="row wrapf" style="margin-top:10px;gap:8px"><button class="btn out sm" id="gps">' + ic('gps', 's18') + 'ใช้ตำแหน่งปัจจุบัน</button><button class="btn soft sm" id="quote">' + ic('map', 's18') + 'คำนวณค่าส่ง</button></div><div id="qOut" style="margin-top:10px"></div>'
         : '<p class="hint" style="margin-top:8px">ร้านจะเรียกแมสส่งกล้องให้ตามวันเวลาที่เลือก ค่าส่งลูกค้าจ่ายกับคนขับเอง (ไม่รวมในยอดโอน)</p>') + '</div>';
   }
+  if (d.ship === 'meet') sub = '<div class="sub-in"><label class="fld"><span class="lb">นัดรับที่ไหน <span class="req">*</span></span><input class="in" id="fMeet" placeholder="เช่น ชื่อหอ / อาคาร แถว ม.ราชมงคล คลองหก" value="' + esc(d.meet) + '"></label></div>';
   $('#shipSub').innerHTML = sub;
   if ($('#fMeet')) $('#fMeet').oninput = function () { d.meet = this.value; };
   if ($('#fAddr')) $('#fAddr').oninput = function () { d.address = this.value; if (d.quote && !d.lat) { d.quote = null; qOut(c); fSum(c); } };
@@ -787,12 +790,12 @@ function drawDocs() {
 function drawPromos(c) {
   var g = S.settings, d = S.d;
   if (!$('#promos')) return;
-  var rent = calc(c, d, g).rent;
+  var x = calc(c, d, g), rent = x.rent;
   $('#promos').innerHTML = '<button class="opt" data-pr="" aria-pressed="' + !d.promoId + '"><span class="oi">−</span><span><b>ไม่ใช้โปรโมชั่น</b></span></button>' +
     g.promos.map(function (p) {
-      var dis = p.type === 'pct' ? Math.round(rent * p.value / 100) : Math.min(p.value, rent);
+      var dis = promoDis(p, rent, x.fee);
       return '<button class="opt" data-pr="' + esc(p.id) + '" aria-pressed="' + (d.promoId === p.id) + '"><span class="oi">' + (p.type === 'pct' ? '%' : '฿') + '</span><span style="flex:1;min-width:0"><b>' + esc(p.name) + '</b><span>' +
-        (p.type === 'pct' ? 'ลด ' + p.value + '% จากค่าเช่า' : 'ลด ' + money(p.value)) + (p.once ? ' · ใช้ได้ 1 ครั้ง / คน' : '') + (p.note ? ' · ' + esc(p.note) : '') + '</span></span><span class="fee" style="color:#c2410c">−' + money(dis) + '</span></button>';
+        (shipPromo(p) ? 'ลดค่าส่ง ' + money(p.value) + (x.fee ? '' : ' (ใช้เมื่อมีค่านัดรับ)') : p.type === 'pct' ? 'ลด ' + p.value + '% จากค่าเช่า' : 'ลด ' + money(p.value)) + (p.once ? ' · ใช้ได้ 1 ครั้ง / คน' : '') + (p.note ? ' · ' + esc(p.note) : '') + '</span></span><span class="fee" style="color:#c2410c">−' + money(dis) + '</span></button>';
     }).join('');
   $$('[data-pr]').forEach(function (b) { b.onclick = function () { d.promoId = b.dataset.pr; if (!d.promoId) d.proof = ''; drawPromos(c); fSum(c); }; });
   var pr = g.promos.filter(function (p) { return p.id === d.promoId; })[0];
@@ -802,7 +805,7 @@ function drawPromos(c) {
 function sumHtml(c, d, g, x) {
   var r = rangeOf(d, g);
   return filmTag(c) + '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + d.days + ' วัน</span><span>' + money(x.rent) + '</span></div>' +
-    (x.dis ? '<div class="ln dis"><span>ส่วนลด (' + esc(x.promo.name) + ')</span><span>−' + money(x.dis) + '</span></div>' : '') +
+    (x.dis ? '<div class="ln dis"><span>' + (shipPromo(x.promo) ? 'ส่วนลดค่าส่ง' : 'ส่วนลด') + ' (' + esc(x.promo.name) + ')</span><span>−' + money(x.dis) + '</span></div>' : '') +
     (x.deposit ? '<div class="ln"><span style="color:#c40000;font-weight:700">ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span style="color:#c40000;font-weight:700">' + money(x.deposit) + '</span></div>' : '') +
     (d.ship ? '<div class="ln"><span>ค่าส่ง / นัดรับ</span><span>' + (d.ship === 'grab' || d.ship === 'lineman' ? 'จ่ายกับคนขับ' : d.ship === 'delivery' && !d.quote ? 'ยังไม่ได้คำนวณ' : money(x.fee)) + '</span></div>' : '') +
     '<div class="ln"><span>นับวันเช่า</span><span>' + thD(r.start, true) + ' → ' + thD(r.end, true) + '</span></div>' +
@@ -822,6 +825,8 @@ function submitForm(c) {
   if ((d.ship === 'delivery' || d.ship === 'grab' || d.ship === 'lineman') && d.address.trim().length < 10) return markBad($('#fAddr'), 'กรุณากรอกที่อยู่จัดส่งให้ครบ');
   if (d.ship === 'delivery' && !d.quote) return markBad($('#fAddr'), 'กรุณากด "คำนวณค่าส่ง" ก่อน');
   if (d.ship === 'delivery' && d.quote.tooFar) return toast('ที่อยู่นี้ไกลเกินระยะที่ร้านส่งได้ กรุณาเลือก Grab / LINE MAN', false);
+  d.meet = d.ship === 'meet' ? $('#fMeet').value.trim() : '';
+  if (d.ship === 'meet' && !d.meet) return markBad($('#fMeet'), 'กรุณากรอกว่านัดรับที่ไหน เช่น ชื่อหอ');
   var miss = (g.docs || []).filter(function (x) { return x.req && !d.docs[x.key]; })[0];
   if (miss) { var el = $('#doc_' + miss.key); el.classList.add('bad'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาแนบรูป' + miss.label, false); }
   var pr = (g.promos || []).filter(function (p) { return p.id === d.promoId; })[0];
@@ -833,7 +838,7 @@ function submitForm(c) {
   ask({
     title: 'ตรวจสอบก่อนยืนยันการจอง', ok: 'ยืนยันการจอง', cancel: 'กลับไปแก้ไข',
     html: '<dl class="kv"><dt>กล้อง</dt><dd><b>' + esc(c.name) + '</b> · ' + d.days + ' วัน</dd><dt>ผู้เช่า</dt><dd>' + esc(d.name) + ' · ' + esc(d.phone) + '</dd>' +
-      '<dt>วิธีรับ</dt><dd>' + esc(shipTxt) + '</dd>' + (d.address && d.ship !== 'pickup' && d.ship !== 'meet' ? '<dt>ที่อยู่</dt><dd>' + esc(d.address) + '</dd>' : '') +
+      '<dt>วิธีรับ</dt><dd>' + esc(shipTxt) + (d.meet ? '<br>นัดที่ ' + esc(d.meet) : '') + '</dd>' + (d.address && d.ship !== 'pickup' && d.ship !== 'meet' ? '<dt>ที่อยู่</dt><dd>' + esc(d.address) + '</dd>' : '') +
       '<dt>เอกสาร</dt><dd>แนบแล้ว ' + Object.keys(d.docs).length + ' รูป</dd></dl><div style="margin-top:12px">' + sumHtml(c, d, g, x) + '</div>' +
       '<p class="sm muted" style="margin:12px 0 0">กดยืนยันแล้วจะไปหน้าชำระเงิน ร้านกันคิวเวลาที่เลือกไว้ให้ ' + g.holdMin + ' นาที</p>'
   }).then(function (y) {
@@ -844,7 +849,7 @@ function submitForm(c) {
       cameraId: c.id, days: d.days, start: d.start, pickupMode: d.early ? 'early' : 'first', pickupTime: d.time,
       retReq: rqOn(d, g) ? { date: d.rq.date, time: d.rq.time, note: d.rq.note || '' } : null,
       name: d.name, phone: d.phone, lineId: d.lineId, ship: d.ship, address: d.address, lat: d.lat, lng: d.lng, meetNote: d.meet,
-      docs: docs, promoId: d.promoId || '', promoProof: d.proof ? b64of(d.proof) : ''
+      docs: docs, promoId: shipPromo(pr) && !x.dis ? '' : d.promoId || '', promoProof: d.proof ? b64of(d.proof) : ''
     }).then(function (res) {
       done();
       var l = lsGet('ld_bk', []).filter(function (o) { return o.code !== res.code; });
@@ -1241,7 +1246,7 @@ function aSettings() {
     '<div class="box info">หน้าร้านมี 2 แบบ: <b>นัดรับคลองหก ราชมงคล</b> และ <b>ส่งแมส</b> (ลูกค้าจ่ายค่าส่งเอง)</div>' +
     '<div class="grid2">' + f('sMeetFee', 'ค่านัดรับ (บาท)', sh.meet.fee, { type: 'number', hint: '0 = ฟรี' }) + '</div></div></div>' +
     '<div class="card"><h2 class="sec-t">เอกสารยืนยันตัวตนที่ขอจากลูกค้า</h2><div class="stack" id="sDocs"></div><button class="btn ghost sm" id="sDocAdd" style="margin-top:8px">' + ic('plus', 's18') + 'เพิ่มเอกสาร</button></div>' +
-    '<div class="card"><h2 class="sec-t">โปรโมชั่น</h2><p class="sec-d">ลูกค้าเลือกได้ 1 โปร ลดจากค่าเช่า (ไม่ลดค่ามัดจำ / ค่าส่ง)</p><div class="stack" id="sPromos"></div><button class="btn ghost sm" id="sPrAdd" style="margin-top:8px">' + ic('plus', 's18') + 'เพิ่มโปรโมชั่น</button></div>' +
+    '<div class="card"><h2 class="sec-t">โปรโมชั่น</h2><p class="sec-d">ลูกค้าเลือกได้ 1 โปร ลดจากค่าเช่า หรือเลือกหน่วย "บาท (ค่าส่ง)" เพื่อลดค่าส่ง (ไม่ลดค่ามัดจำ)</p><div class="stack" id="sPromos"></div><button class="btn ghost sm" id="sPrAdd" style="margin-top:8px">' + ic('plus', 's18') + 'เพิ่มโปรโมชั่น</button></div>' +
     '<div class="card"><h2 class="sec-t">รหัสผ่านแอดมิน</h2><div class="grid2">' + f('sOldPw', 'รหัสผ่านเดิม', '', { type: 'password' }) + f('sNewPw', 'รหัสผ่านใหม่', '', { type: 'password' }) + '</div><button class="btn out sm" id="sPwGo" style="margin-top:10px">เปลี่ยนรหัสผ่าน</button></div>' +
     '<div class="nextbar"><button class="btn pri lg block" id="sSave">บันทึกการตั้งค่า</button></div>';
   function docs() {
@@ -1259,7 +1264,7 @@ function aSettings() {
     $('#sPromos').innerHTML = s.promos.map(function (p, i) {
       return '<div class="sub-in" style="margin:0"><div class="grid2"><label class="fld"><span class="lb">ชื่อโปร</span><input class="in" data-pn="' + i + '" value="' + esc(p.name) + '"></label>' +
         '<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1"><span class="lb">ส่วนลด</span><input class="in" type="number" inputmode="decimal" data-pv="' + i + '" value="' + esc(p.value) + '"></label>' +
-        '<label class="fld"><span class="lb">หน่วย</span><select class="in" data-pt="' + i + '"><option value="pct"' + (p.type === 'pct' ? ' selected' : '') + '>%</option><option value="baht"' + (p.type === 'baht' ? ' selected' : '') + '>บาท</option></select></label></div></div>' +
+        '<label class="fld"><span class="lb">หน่วย</span><select class="in" data-pt="' + i + '"><option value="pct"' + (p.type === 'pct' ? ' selected' : '') + '>%</option><option value="baht"' + (p.type === 'baht' ? ' selected' : '') + '>บาท</option><option value="ship"' + (p.type === 'ship' ? ' selected' : '') + '>บาท (ค่าส่ง)</option></select></label></div></div>' +
         '<label class="fld" style="margin-top:8px"><span class="lb">เงื่อนไข / หมายเหตุ</span><input class="in" data-po="' + i + '" value="' + esc(p.note) + '"></label>' +
         '<div class="row wrapf" style="gap:4px 16px"><label class="chk"><input type="checkbox" data-pf="' + i + '"' + (p.proof ? ' checked' : '') + '><span>ต้องแนบรูปหลักฐาน</span></label>' +
         '<label class="chk"><input type="checkbox" data-p1="' + i + '"' + (p.once ? ' checked' : '') + '><span>ใช้ได้ 1 ครั้ง / เบอร์</span></label>' +
