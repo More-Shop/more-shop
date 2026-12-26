@@ -343,6 +343,7 @@ function setLogo(url) {
   var im = m.querySelector('img'); if (im) im.onerror = function () { m.classList.remove('img'); m.innerHTML = CAMIC; };
 }
 function camById(id) { return S.cams.filter(function (c) { return c.id === id; })[0]; }
+function firstPk(c) { return c.packages.slice().sort(function (a, b) { return a.days - b.days; })[0] || { days: 1, price: 0 }; }
 function perDay(c) { var m = Infinity; c.packages.forEach(function (p) { m = Math.min(m, p.price / p.days); }); return isFinite(m) ? Math.round(m) : 0; }
 
 function vHome() {
@@ -365,8 +366,10 @@ function pickWin(ship) { return ship === 'meet' ? [MEET_FROM, MEET_TO] : ['00:00
 // ป้ายค่าฟิล์ม (เฉพาะกล้อง Instax)
 function filmTag(c) {
   return /instax/i.test((c.brand || '') + ' ' + c.name + ' ' + (c.subtitle || ''))
-    ? '<span style="display:block;margin:8px 0;padding:8px 10px;border-radius:12px;background:#fff1c2;border:2px solid #f59e0b;color:#9a3412;font-weight:600;font-size:14px;text-align:center">ไม่รวมค่าฟิล์ม · ฟิล์ม 3 ใบ ฿100</span>' : '';
+    ? '<span style="display:block;margin:8px 0;padding:8px 10px;border-radius:12px;background:#fff1c2;border:2px solid #f59e0b;color:#9a3412;font-weight:600;font-size:14px;text-align:center">ไม่รวมค่าฟิล์ม · ฟิล์มใบละ ฿30</span>' : '';
 }
+var FILM_PRICE = 30, FILM_MAX = 50;
+function filmQty(c, d) { return filmTag(c) ? Math.max(0, Math.min(FILM_MAX, Math.floor(Number(d.film) || 0))) : 0; }
 // โปสเตอร์หน้าร้าน (กดเพื่อขยาย)
 var POSTERS = [['poster-promo.webp', 'โปรเปิดร้าน ส่งฟรี นัดรับคลองหก'], ['poster-terms.webp', 'เงื่อนไขการเช่ากล้อง'], ['poster-docs.webp', 'หลักฐานการเช่า']];
 function postersHtml() {
@@ -394,7 +397,7 @@ function drawHome() {
       (c.images[0] ? '<img src="' + esc(c.images[0]) + '" alt="" loading="lazy">' : '<span class="noimg">' + ic('camera') + '</span>') +
       (c.brand ? '<span class="brand">' + esc(c.brand) + '</span>' : '') + '</div>' +
       '<span class="nm">' + esc(c.name) + '</span>' + (c.subtitle ? '<span class="sub">' + esc(c.subtitle) + '</span>' : '') +
-      '<span class="from">เริ่มต้น <b>' + money(perDay(c)) + '</b> / วัน</span>' + filmTag(c) + '<span class="btn pri block go">เลือกกล้องนี้</span></button>';
+      '<span class="from">เริ่มต้น <b>' + money(firstPk(c).price) + '</b> / ' + (firstPk(c).days > 1 ? firstPk(c).days + ' ' : '') + 'วัน</span>' + filmTag(c) + '<span class="btn pri block go">เลือกกล้องนี้</span></button>';
   }).join('');
   $$('#cgrid .cc').forEach(function (b) { b.onclick = function () { newDraft(b.dataset.id); go('cam', { id: b.dataset.id }); }; });
 }
@@ -683,7 +686,8 @@ function calc(c, d, g) {
   var rent = pk.price, dis = 0, pr = (g.promos || []).filter(function (p) { return p.id === d.promoId; })[0];
   var fee = d.ship === 'meet' ? Number(g.ship.meet.fee) || 0 : d.ship === 'delivery' && d.quote ? d.quote.fee : 0;
   if (pr) dis = promoDis(pr, rent, fee);
-  return { rent: rent, dis: dis, promo: pr, deposit: c.deposit, fee: fee, total: rent - dis + c.deposit + fee };
+  var film = filmQty(c, d) * FILM_PRICE;
+  return { rent: rent, dis: dis, promo: pr, deposit: c.deposit, fee: fee, film: film, total: rent - dis + c.deposit + fee + film };
 }
 function vForm() {
   needInit(function () {
@@ -701,6 +705,7 @@ function drawForm(c) {
     '<div class="grid2"><label class="fld"><span class="lb">เบอร์โทร <span class="req">*</span></span><input class="in" id="fPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="08X-XXX-XXXX" value="' + esc(d.phone) + '"></label>' +
     '<label class="fld"><span class="lb">LINE ID <span class="req">*</span></span><input class="in" id="fLine" autocomplete="off" value="' + esc(d.lineId) + '"><span class="hint">ร้านจะใช้ติดต่อเรื่องนัดรับ-คืนกล้อง</span></label></div></div>' +
     '<hr class="sep"><h2 class="sec-t">วิธีรับกล้อง</h2><p class="sec-d">ถ้าต้องการเปลี่ยน กด "กลับไปเลือกวัน"</p><div class="opts" id="ships"></div><div id="shipSub"></div>' +
+    (filmTag(c) ? '<hr class="sep"><h2 class="sec-t">ฟิล์ม</h2><p class="sec-d">ใบละ ' + money(FILM_PRICE) + ' · ไม่ซื้อใส่ 0</p><div class="row" style="gap:10px;align-items:center"><button type="button" class="btn out" data-film="-1" aria-label="ลดฟิล์ม">−</button><input class="in" id="fFilm" type="number" inputmode="numeric" min="0" max="' + FILM_MAX + '" value="' + filmQty(c, d) + '" aria-label="จำนวนฟิล์ม" style="width:90px;text-align:center"><button type="button" class="btn out" data-film="1" aria-label="เพิ่มฟิล์ม">+</button><span>ใบ</span></div>' : '') +
     '<hr class="sep"><h2 class="sec-t">เอกสารยืนยันตัวตน</h2><p class="sec-d">ใช้ยืนยันตัวตนก่อนรับกล้องเท่านั้น ร้านเก็บเป็นความลับ</p><div class="stack" id="docs"></div>' +
     '<hr class="sep"><h2 class="sec-t">โปรโมชั่น</h2>' + ((g.promos || []).length ? '' : '<div style="background:#ffe234;color:#c40000;border:2px solid #c40000;border-radius:14px;padding:14px;text-align:center;font-size:19px;font-weight:700">' + (Number(g.ship.meet.fee) ? 'โปรเปิดร้าน ส่งคลองหกเพียง ' + money(g.ship.meet.fee) : 'โปรเปิดร้าน ส่งฟรี ราชมงคลคลองหก') + '</div>') +
     ((g.promos || []).length ? '<p class="sec-d" style="margin-top:12px">แตะเลือกโปรที่ต้องการใช้ (เลือกได้ 1 โปร)</p><div class="opts" id="promos"></div><div id="proofBox"></div>' : '') +
@@ -710,6 +715,11 @@ function drawForm(c) {
   $('#back').onclick = function () { saveForm(); go('cam', { id: c.id }); };
   [['#fName', 'name'], ['#fPhone', 'phone'], ['#fLine', 'lineId']].forEach(function (x) { $(x[0]).oninput = function () { d[x[1]] = this.value; }; });
   drawShips(c, ships); drawDocs(); drawPromos(c); fSum(c);
+  if ($('#fFilm')) {
+    $('#fFilm').oninput = function () { d.film = this.value; fSum(c); };
+    $('#fFilm').onchange = function () { d.film = this.value = filmQty(c, d); fSum(c); };
+    $$('[data-film]').forEach(function (b) { b.onclick = function () { d.film = filmQty(c, d) + Number(b.dataset.film); d.film = $('#fFilm').value = filmQty(c, d); fSum(c); }; });
+  }
   $('#fNext').onclick = function () { submitForm(c); };
 }
 function saveForm() { var d = S.d; if (!d) return; lsSet('ld_me', { name: d.name, phone: d.phone, lineId: d.lineId, address: d.address }); }
@@ -807,6 +817,7 @@ function sumHtml(c, d, g, x) {
   return filmTag(c) + '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + d.days + ' วัน</span><span>' + money(x.rent) + '</span></div>' +
     (x.dis ? '<div class="ln dis"><span>' + (shipPromo(x.promo) ? 'ส่วนลดค่าส่ง' : 'ส่วนลด') + ' (' + esc(x.promo.name) + ')</span><span>−' + money(x.dis) + '</span></div>' : '') +
     (x.deposit ? '<div class="ln"><span style="color:#c40000;font-weight:700">ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span style="color:#c40000;font-weight:700">' + money(x.deposit) + '</span></div>' : '') +
+    (x.film ? '<div class="ln"><span>ฟิล์ม ' + filmQty(c, d) + ' ใบ</span><span>' + money(x.film) + '</span></div>' : '') +
     (d.ship ? '<div class="ln"><span>ค่าส่ง / นัดรับ</span><span>' + (d.ship === 'grab' || d.ship === 'lineman' ? 'จ่ายกับคนขับ' : d.ship === 'delivery' && !d.quote ? 'ยังไม่ได้คำนวณ' : money(x.fee)) + '</span></div>' : '') +
     '<div class="ln"><span>นับวันเช่า</span><span>' + thD(r.start, true) + ' → ' + thD(r.end, true) + '</span></div>' +
     '<div class="ln"><span>รับกล้อง</span><span>' + thD(r.pickDate, true) + ' ' + d.time + ' น.</span></div>' +
@@ -848,7 +859,7 @@ function submitForm(c) {
     call('createBooking', {
       cameraId: c.id, days: d.days, start: d.start, pickupMode: d.early ? 'early' : 'first', pickupTime: d.time,
       retReq: rqOn(d, g) ? { date: d.rq.date, time: d.rq.time, note: d.rq.note || '' } : null,
-      name: d.name, phone: d.phone, lineId: d.lineId, ship: d.ship, address: d.address, lat: d.lat, lng: d.lng, meetNote: d.meet,
+      name: d.name, phone: d.phone, lineId: d.lineId, ship: d.ship, address: d.address, lat: d.lat, lng: d.lng, meetNote: d.meet, filmQty: filmQty(c, d),
       docs: docs, promoId: shipPromo(pr) && !x.dis ? '' : d.promoId || '', promoProof: d.proof ? b64of(d.proof) : ''
     }).then(function (res) {
       done();
@@ -896,6 +907,7 @@ function drawBk(v, p) {
     '<div class="full"><div class="k">วิธีรับกล้อง</div><div class="v">' + esc(pick) + (v.shipKm ? ' · ' + v.shipKm + ' กม.' : '') + '</div>' +
       (v.address ? '<div class="sm">' + esc(v.address) + '</div>' : '') + (v.meetNote ? '<div class="sm">นัดรับที่ ' + esc(v.meetNote) + '</div>' : '') + (v.ship === 'pickup' && v.shopPlace ? '<div class="sm">' + esc(v.shopPlace) + '</div>' : '') + '</div>' +
     (v.promo ? '<div class="full"><div class="k">โปรโมชั่น</div><div class="v">' + esc(v.promo.name) + ' (ลด ' + money(v.discount) + ')</div></div>' : '') +
+    (v.film ? '<div><div class="k">ฟิล์ม</div><div class="v">' + v.film.qty + ' ใบ (' + money(v.film.price) + ')</div></div>' : '') +
     (v.deposit ? '<div><div class="k">ค่ามัดจำ (รวมในยอด)</div><div class="v">' + money(v.deposit) + '</div></div>' : '') +
     '<div><div class="k">ยอดรวม</div><div class="v num" style="font-size:20px;color:var(--primary-text)">' + money(v.total) + '</div></div>' +
     (v.slipAt ? '<div class="full"><div class="k">ชำระเงินเมื่อ</div><div class="v">' + thDate(v.slipAt) + '</div></div>' : '') +
@@ -1089,7 +1101,7 @@ function bkCard(b, today) {
     '<dt>นับวันเช่า</dt><dd>' + thD(b.start_date) + ' → ' + thD(b.end_date) + '</dd>' +
     '<dt>คืนกล้อง</dt><dd><b>' + thD(b.return_date, true) + ' ' + esc(b.return_time) + ' น.</b>' + (rq && !rqP ? '<br><span class="sm muted">ขอคืน ' + thD(rq.date, true) + ' ' + esc(rq.time) + ' น. · ' + (rq.status === 'ok' ? 'อนุมัติแล้ว' : rq.status === 'no' ? 'ไม่อนุมัติ' : 'ยังไม่ได้ตัดสิน') + '</span>' : '') + '</dd>' +
     '<dt>วิธีรับ</dt><dd>' + esc(b.ship_label) + (b.address ? '<br>' + esc(b.address) : '') + (b.meet_note ? '<br>นัดที่ ' + esc(b.meet_note) : '') + '</dd>' +
-    '<dt>ยอดโอน</dt><dd><b>' + money(b.total) + '</b> <span class="muted">(เช่า ' + money(b.rent_price) + (Number(b.discount) ? ' − ' + esc(b.promo ? b.promo.name : 'ส่วนลด') + ' ' + money(b.discount) : '') + (Number(b.deposit) ? ' + มัดจำ ' + money(b.deposit) : '') + (Number(b.ship_fee) ? ' + ส่ง ' + money(b.ship_fee) : '') + ')</span></dd>' +
+    '<dt>ยอดโอน</dt><dd><b>' + money(b.total) + '</b> <span class="muted">(เช่า ' + money(b.rent_price) + (Number(b.discount) ? ' − ' + esc(b.promo ? b.promo.name : 'ส่วนลด') + ' ' + money(b.discount) : '') + (Number(b.deposit) ? ' + มัดจำ ' + money(b.deposit) : '') + (Number(b.ship_fee) ? ' + ส่ง ' + money(b.ship_fee) : '') + (cm.film ? ' + ฟิล์ม ' + cm.film.qty + ' ใบ ' + money(cm.film.price) : '') + ')</span></dd>' +
     (b.slip_at ? '<dt>แนบสลิป</dt><dd>' + thDate(b.slip_at) + (b.line_sent ? ' · ส่ง LINE แล้ว' : ' · <span style="color:var(--danger)">ยังไม่ส่ง LINE</span>') + (b.drive_done ? '' : ' · <span style="color:var(--danger)">ยังไม่เข้า Drive</span>') + '</dd>' : '') +
     (b.deposit_back_at ? '<dt>มัดจำ</dt><dd>คืนแล้ว ' + thDate(b.deposit_back_at) + '</dd>' : '') +
     (b.admin_note ? '<dt>โน้ต</dt><dd>' + esc(b.admin_note) + '</dd>' : '') + '</dl>' +
