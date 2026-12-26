@@ -353,6 +353,18 @@ function vHome() {
     if (!S.settings) { main.innerHTML = errBox(e); $('#retry').onclick = render; }
   });
 }
+// ป้ายค่าฟิล์ม (เฉพาะกล้อง Instax)
+function filmTag(c) {
+  return /instax/i.test((c.brand || '') + ' ' + c.name + ' ' + (c.subtitle || ''))
+    ? '<span style="display:block;margin:8px 0;padding:8px 10px;border-radius:12px;background:#fff1c2;border:2px solid #f59e0b;color:#9a3412;font-weight:600;font-size:14px;text-align:center">ไม่รวมค่าฟิล์ม · ฟิล์ม 3 ใบ ฿100</span>' : '';
+}
+// โปสเตอร์หน้าร้าน (กดเพื่อขยาย)
+var POSTERS = [['poster-promo.webp', 'โปรเปิดร้าน ส่งฟรี นัดรับคลองหก'], ['poster-terms.webp', 'เงื่อนไขการเช่ากล้อง'], ['poster-docs.webp', 'หลักฐานการเช่า']];
+function postersHtml() {
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:22px">' + POSTERS.map(function (p) {
+    return '<button type="button" data-zoom="' + p[0] + '" aria-label="ขยายรูป ' + p[1] + '" style="border:0;padding:0;background:none;cursor:zoom-in"><img src="' + p[0] + '" alt="' + p[1] + '" loading="lazy" style="display:block;width:100%;height:auto;border-radius:18px"></button>';
+  }).join('') + '</div>';
+}
 function drawHome() {
   var g = S.settings;
   main.innerHTML = '<section class="hero"><div style="position:relative;z-index:1"><p class="xs" style="margin:0;letter-spacing:.14em;color:#0369a1;font-weight:600">DIGITAL CAMERA RENTAL</p>' +
@@ -360,9 +372,10 @@ function drawHome() {
     steps(1) +
     '<div class="row between" style="margin-bottom:10px"><h2 class="h2">เลือกกล้องที่จะเช่า</h2><span class="sm muted">' + S.cams.length + ' รุ่น</span></div>' +
     '<div class="cgrid" id="cgrid"></div>' +
-    (g.terms ? '<div class="card" style="margin-top:22px"><h3 class="sec-t">' + ic('info', 's20') + ' เงื่อนไขการเช่า</h3><p class="sm muted" style="white-space:pre-wrap;margin:6px 0 0">' + esc(g.terms) + '</p></div>' : '') +
+    postersHtml() +
     '<p class="foot">' + esc(g.shopName) + (g.contact ? ' · ติดต่อร้าน: ' + esc(g.contact) : '') + '<br><button type="button" id="toAdmin">สำหรับแอดมินร้าน</button></p>';
   $('#toAdmin').onclick = function () { go('admin'); };
+  $$('[data-zoom]').forEach(function (b) { b.onclick = function () { zoom(b.dataset.zoom); }; });
   if (!S.cams.length) {
     $('#cgrid').outerHTML = '<div class="empty">' + ic('camera') + '<p class="h3" style="color:var(--ink)">ยังไม่มีกล้องให้เช่าตอนนี้</p><p>แวะมาใหม่เร็ว ๆ นี้นะคะ</p></div>';
     return;
@@ -372,7 +385,7 @@ function drawHome() {
       (c.images[0] ? '<img src="' + esc(c.images[0]) + '" alt="" loading="lazy">' : '<span class="noimg">' + ic('camera') + '</span>') +
       (c.brand ? '<span class="brand">' + esc(c.brand) + '</span>' : '') + '</div>' +
       '<span class="nm">' + esc(c.name) + '</span>' + (c.subtitle ? '<span class="sub">' + esc(c.subtitle) + '</span>' : '') +
-      '<span class="from">เริ่มต้น <b>' + money(perDay(c)) + '</b> / วัน</span><span class="btn pri block go">เลือกกล้องนี้</span></button>';
+      '<span class="from">เริ่มต้น <b>' + money(perDay(c)) + '</b> / วัน</span>' + filmTag(c) + '<span class="btn pri block go">เลือกกล้องนี้</span></button>';
   }).join('');
   $$('#cgrid .cc').forEach(function (b) { b.onclick = function () { newDraft(b.dataset.id); go('cam', { id: b.dataset.id }); }; });
 }
@@ -483,7 +496,7 @@ function drawCam(c) {
     (imgs[0] ? '<img src="' + esc(imgs[0]) + '" alt="' + esc(c.name) + '" id="mainImg">' : '<span class="noimg">' + ic('camera') + '</span>') +
     (c.brand ? '<span class="brand">' + esc(c.brand) + '</span>' : '') + '</div>' +
     (imgs.length > 1 ? '<div class="mini" style="justify-content:center;margin-top:10px">' + imgs.map(function (u, i) { return '<button class="ph" data-im="' + i + '" style="border:0;padding:0;cursor:pointer" aria-label="รูปที่ ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>'; }).join('') + '</div>' : '') +
-    '<h1 class="h1" style="margin-top:14px">' + esc(c.name) + '</h1>' + (c.subtitle ? '<p class="muted" style="margin:0">' + esc(c.subtitle) + '</p>' : '') +
+    '<h1 class="h1" style="margin-top:14px">' + esc(c.name) + '</h1>' + (c.subtitle ? '<p class="muted" style="margin:0">' + esc(c.subtitle) + '</p>' : '') + filmTag(c) +
     (c.description ? '<p class="sm" style="white-space:pre-wrap;margin:10px 0 0">' + esc(c.description) + '</p>' : '') +
     (c.deposit ? '<div class="box info" style="margin-top:12px">' + ic('info', 's18') + ' ค่ามัดจำ ' + money(c.deposit) + ' (ได้คืนเมื่อคืนกล้อง) รวมในยอดที่โอน</div>' : '') +
     '<hr class="sep"><h2 class="sec-t">1. เลือกแพ็กเกจจำนวนวัน</h2><p class="sec-d">ราคารวมทั้งแพ็กเกจ</p>' +
@@ -621,7 +634,7 @@ function drawCal(c) {
 function camSum(c) {
   var g = S.settings, d = S.d, r = rangeOf(d, g), pk = c.packages.filter(function (p) { return p.days === d.days; })[0];
   if (!pk) { $('#camSum').innerHTML = ''; return; }
-  $('#camSum').innerHTML = '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + pk.days + ' วัน</span><span>' + money(pk.price) + '</span></div>' +
+  $('#camSum').innerHTML = filmTag(c) + '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + pk.days + ' วัน</span><span>' + money(pk.price) + '</span></div>' +
     (c.deposit ? '<div class="ln"><span>ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span>' + money(c.deposit) + '</span></div>' : '') +
     '<div class="ln"><span>นับวันเช่า</span><span>' + (r ? thD(r.start, true) + ' → ' + thD(r.end, true) : 'ยังไม่ได้เลือกวัน') + '</span></div>' +
     '<div class="ln"><span>รับกล้อง</span><span>' + (r ? thD(r.pickDate, true) + (d.time ? ' ' + d.time + ' น.' : '') : '-') + '</span></div>' +
@@ -765,7 +778,7 @@ function drawPromos(c) {
 }
 function sumHtml(c, d, g, x) {
   var r = rangeOf(d, g);
-  return '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + d.days + ' วัน</span><span>' + money(x.rent) + '</span></div>' +
+  return filmTag(c) + '<div class="sum"><div class="ln"><span>' + esc(c.name) + ' × ' + d.days + ' วัน</span><span>' + money(x.rent) + '</span></div>' +
     (x.dis ? '<div class="ln dis"><span>ส่วนลด (' + esc(x.promo.name) + ')</span><span>−' + money(x.dis) + '</span></div>' : '') +
     (x.deposit ? '<div class="ln"><span>ค่ามัดจำ (คืนเมื่อคืนกล้อง)</span><span>' + money(x.deposit) + '</span></div>' : '') +
     (d.ship ? '<div class="ln"><span>ค่าส่ง / นัดรับ</span><span>' + (d.ship === 'grab' || d.ship === 'lineman' ? 'จ่ายกับคนขับ' : d.ship === 'delivery' && !d.quote ? 'ยังไม่ได้คำนวณ' : money(x.fee)) + '</span></div>' : '') +
