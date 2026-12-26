@@ -455,7 +455,7 @@ function slotsOf(c, g, s, days, early) {
 }
 function rangeOf(d, g) {
   if (!d.start || !d.days) return null;
-  var end = addD(d.start, d.days - 1), tm = d.time ? tmOf(g, d.start, d.days, d.early, d.time) : null;
+  var end = addD(d.start, d.days), tm = d.time ? tmOf(g, d.start, d.days, d.early, d.time) : null;
   return { start: d.start, end: end, pickDate: d.early ? addD(d.start, -1) : d.start, tm: tm,
     retDate: tm ? msDay(tm.ret) : '', retTime: tm ? msHm(tm.ret) : '' };
 }
@@ -515,8 +515,8 @@ function drawCam(c) {
     '<hr class="sep"><h2 class="sec-t">2. เลือกการรับกล้อง</h2><p class="sec-d">เลือกก่อน แล้วจึงเลือกวันและเวลา · จองล่วงหน้าได้ไม่เกิน ' + MAX_AHEAD + ' วัน</p>' +
     '<div class="seg" id="segShip" role="group" aria-label="การรับกล้อง"><button class="segb" data-m="meet" aria-pressed="' + (d.ship === 'meet') + '"><b>นัดรับคลองหก ราชมงคล</b><span>เวลา ' + MEET_FROM + '–' + MEET_TO + ' น.</span></button>' +
     '<button class="segb" data-m="grab" aria-pressed="' + (d.ship === 'grab') + '"><b>ส่งแมส</b><span>เลือกเวลาได้เอง · จ่ายค่าส่งเอง</span></button></div>' +
-    '<hr class="sep"><h2 class="sec-t">3. เลือกวันเริ่มเช่า</h2><p class="sec-d">กดวันที่ว่าง (สีเขียว) เป็นวันแรกที่นับเป็นวันเช่า ระบบจะแสดงช่วงที่เช่าให้ดู</p>' +
-    '<div class="cal" id="cal"><div class="calh"><button class="calnav" id="calP" aria-label="เดือนก่อน">' + ic('back', 's20') + '</button><b id="calT"></b>' +
+    '<hr class="sep"><h2 class="sec-t">3. เลือกวันเริ่มเช่า</h2><p class="sec-d">แตะวันรับ แล้วแตะวันคืน เช่น เช่า 1 วัน แตะ 27 แล้วแตะ 28</p>' +
+    '<p id="calHint" style="margin:0 0 8px;font-weight:700"></p><div class="cal" id="cal"><div class="calh"><button class="calnav" id="calP" aria-label="เดือนก่อน">' + ic('back', 's20') + '</button><b id="calT"></b>' +
     '<button class="calnav" id="calN" aria-label="เดือนถัดไป"><svg class="ic s20" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>' +
     '<div class="calg" id="calg"><div class="sk" style="grid-column:1/-1;height:240px"></div></div>' +
     '<div class="leg"><span><i style="background:#ecf7ef;border:1px solid #9fd3ae"></i>ว่าง</span><span><i style="background:#fff7e0;box-shadow:inset 0 -3px 0 #f2b233"></i>ว่างบางเวลา</span><span><i style="background:#fde8e6"></i>เต็มทุกเวลา</span><span><i style="background:var(--primary)"></i>วันเริ่มเช่า</span><span><i style="background:#bae6fd"></i>ช่วงที่เช่า</span>' + (g.allowEarly ? '<span><i style="background:#fde68a"></i>รับล่วงหน้า</span>' : '') + '</div></div>' +
@@ -533,7 +533,7 @@ function drawCam(c) {
   $$('[data-im]').forEach(function (b) { b.onclick = function () { $('#mainImg').src = imgs[+b.dataset.im]; }; });
   $$('[data-zoom]').forEach(function (b) { b.onclick = function () { zoom(b.dataset.zoom); }; });
   $$('.pkb').forEach(function (b) { b.onclick = function () {
-    d.days = +b.dataset.days; $$('.pkb').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    d.days = +b.dataset.days; d.picking = false; $$('.pkb').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
     if (d.start && startErr(c, g, d.start, d.days, d.early)) { toast(startErr(c, g, d.start, d.days, d.early), false); d.start = ''; }
     drawCal(c); camSum(c);
   }; });
@@ -541,7 +541,7 @@ function drawCam(c) {
   $('#calN').onclick = function () { var m = ymd(S.calM + '-01'); m.setUTCMonth(m.getUTCMonth() + 1); S.calM = fmtYmd(m).slice(0, 7); drawCal(c); };
   $$('.segb').forEach(function (b) { b.onclick = function () {
     d.ship = b.dataset.m; d.time = ''; $$('.segb').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
-    var er = d.start && startErr(c, g, d.start, d.days, d.early); if (er) { toast(er, false); d.start = ''; }
+    var er = d.start && startErr(c, g, d.start, d.days, d.early); if (er) { toast(er, false); d.start = ''; d.picking = false; }
     drawTimes(); drawCal(c); camSum(c);
   }; });
   $('#pTime').onchange = function () { d.time = this.value; drawRet(); camSum(c); };
@@ -549,6 +549,7 @@ function drawCam(c) {
     if (!d.days) return toast('กรุณาเลือกจำนวนวันเช่า', false);
     if (!d.ship) { $('#segShip').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาเลือกการรับกล้องก่อน', false); }
     if (!d.start) { $('#cal').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณากดเลือกวันเริ่มเช่าในปฏิทิน', false); }
+    if (d.picking) { $('#cal').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาแตะวันคืนในปฏิทิน', false); }
     var er = startErr(c, g, d.start, d.days, d.early); if (er) return toast(er, false);
     if (!d.time) return markBad($('#pTime'), 'กรุณาเลือกเวลานัดรับ');
     if (!slotsOf(c, g, d.start, d.days, d.early).some(function (x) { return x.t === d.time && x.ok; })) return markBad($('#pTime'), 'เวลานี้กล้องไม่ว่างแล้ว กรุณาเลือกเวลาใหม่');
@@ -579,7 +580,8 @@ function drawTimes() {
 function drawRet() {
   var g = S.settings, d = S.d, r = rangeOf(d, g), el = $('#retBox');
   if (!el) return;
-  el.innerHTML = r && r.tm ? ic('ret', 's16') + ' คืนกล้อง <b>' + thD(r.retDate, true) + ' ' + r.retTime + ' น.</b> <span class="muted">(24 ชม. × ' + d.days + ' วัน + เลทได้ ' + GRACE_H + ' ชม.)</span>'
+  el.style.cssText = r && r.tm ? 'background:#ffe234;color:#c40000;border:2px solid #c40000;font-size:18px;font-weight:700;text-align:center' : '';
+  el.innerHTML = r && r.tm ? ic('ret', 's16') + ' คืนกล้อง <b style="color:inherit">' + thD(r.retDate, true) + ' ' + r.retTime + ' น.</b> <span style="display:block;font-size:14px">(24 ชม. × ' + d.days + ' วัน + เลทได้ ' + GRACE_H + ' ชม.)</span>'
     : '<span class="muted">เลือกวันเริ่มเช่าและเวลารับก่อน ระบบจะคำนวณเวลาคืนให้</span>';
   var bx = $('#rqBox');
   if (g.allowReturnReq === false) { bx.innerHTML = ''; return; }
@@ -602,9 +604,14 @@ function pickStart(c, s) {
   var g = S.settings, d = S.d;
   if (!s) return;
   if (!d.ship) { $('#segShip').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาเลือกการรับกล้องก่อน', false); }
-  var er = startErr(c, g, s, d.days || 1, d.early);
-  if (er) { toast(er, false); return; }
-  d.start = s; S.calM = s.slice(0, 7);
+  var list = c.packages.map(function (p) { return p.days; }).sort(function (a, b) { return a - b; });
+  var back = d.picking && d.start && s > d.start, n = back ? diffD(d.start, s) : list[0] || 1;
+  if (back && list.indexOf(n) < 0) return toast('ไม่มีแพ็กเกจเช่า ' + n + ' วัน (มี ' + list.join(', ') + ' วัน)', false);
+  var er = startErr(c, g, back ? d.start : s, n, d.early);
+  if (er) return toast(er, false);
+  if (!back) d.start = s;
+  d.days = n; d.picking = !back; S.calM = s.slice(0, 7);
+  $$('.pkb').forEach(function (x) { x.setAttribute('aria-pressed', +x.dataset.days === n); });
   drawCal(c); drawTimes(); camSum(c);
 }
 function drawCal(c) {
@@ -613,7 +620,10 @@ function drawCal(c) {
   var m0 = ymd(S.calM + '-01'), y = m0.getUTCFullYear(), mo = m0.getUTCMonth();
   $('#calT').textContent = MONF[mo] + ' ' + (y + 543);
   $('#calP').disabled = S.calM <= S.today.slice(0, 7);
-  $('#calN').disabled = S.calM >= addD(S.today, Number(g.maxAhead) || 90).slice(0, 7);
+  var lastPk = Math.max.apply(null, c.packages.map(function (p) { return p.days; }).concat(1));
+  $('#calN').disabled = S.calM >= addD(S.today, (Number(g.maxAhead) || 90) + lastPk).slice(0, 7);
+  var hint = $('#calHint');
+  if (hint) hint.textContent = d.picking ? 'ตอนนี้แตะวันคืนได้เลย' : d.start ? 'เช่า ' + d.days + ' วัน · รับ ' + thD(d.start, true) + ' คืน ' + thD(addD(d.start, d.days), true) : 'แตะวันรับก่อน';
   var r = rangeOf(d, g), minS = addD(S.today, Number(g.minLead) || 0), maxS = addD(S.today, Number(g.maxAhead) || 90);
   var nd = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(), off = m0.getUTCDay();
   var h = WD.map(function (w) { return '<span class="wd">' + w.replace('.', '') + '</span>'; }).join('');
@@ -622,8 +632,11 @@ function drawCal(c) {
     var day = S.calM + '-' + ('0' + k).slice(-2), cls = 'cd', lab = thD(day, true);
     var sl = day >= minS && day <= maxS ? slotsOf(c, g, day, d.days || 1, d.early) : [], nOk = sl.filter(function (x) { return x.ok; }).length;
     var full = sl.length && !nOk, part = nOk && nOk < sl.length;
+    var n = d.picking && d.start && day > d.start ? diffD(d.start, day) : 0;
+    var canBack = n && c.packages.some(function (p) { return p.days === n; });
     if (r && day === r.start) { cls += ' st'; lab += ' วันเริ่มเช่า'; }
-    else if (r && day > r.start && day <= r.end) { cls += ' in'; lab += ' ช่วงที่เช่า'; }
+    else if (canBack) { var bad = startErr(c, g, d.start, n, d.early); cls += bad ? ' full' : ' free'; lab += bad ? ' ถูกจองแล้ว' : ' เลือกเป็นวันคืน'; }
+    else if (r && !d.picking && day > r.start && day <= r.end) { cls += ' in'; lab += ' ช่วงที่เช่า'; }
     else if (r && d.early && day === r.pickDate) { cls += ' ear'; lab += ' รับกล้องล่วงหน้า'; }
     else if (day < minS || day > maxS) { cls += ' past'; lab += ' เลือกไม่ได้'; }
     else if (full) { cls += ' full'; lab += ' ถูกจองแล้ว'; }
@@ -865,7 +878,7 @@ function drawBk(v, p) {
     '<div class="ticket"><div class="tk-h"><div><small>TICKET</small><b>#' + esc(v.code) + '</b></div>' + stBadge(v.status) + '</div><div class="tk-b">' +
     '<div class="tk-cam"><span class="ti">' + (v.camera.img ? '<img src="' + esc(v.camera.img) + '" alt="">' : ic('camera')) + '</span><div><b class="h2" style="display:block">' + esc(v.camera.name) + '</b><span class="sm muted">' + esc([v.camera.brand, v.camera.subtitle].filter(String).join(' · ')) + '</span></div></div>' +
     '<div class="tk-g"><div><div class="k">รับกล้อง</div><div class="v">' + thD(v.pickupDate, true) + '<br>เวลา ' + esc(v.pickupTime) + ' น.</div></div>' +
-    '<div><div class="k">นับวันเช่า (' + v.days + ' วัน)</div><div class="v">' + thD(v.start) + ' → ' + thD(v.end) + '</div></div>' +
+    '<div><div class="k">นับวันเช่า (' + v.days + ' วัน)</div><div class="v">' + thD(v.start) + ' → ' + thD(addD(v.start, v.days)) + '</div></div>' +
     '<div class="tk-ret"><div class="k">' + ic('ret', 's16') + ' คืนกล้อง</div><div class="v">' + thD(v.returnDate, true) + ' ' + esc(v.returnTime) + ' น.</div>' + (v.retReq ? '<div class="sm">ขอคืน ' + rqView(v.retReq) + '</div>' : '') + '</div>' +
     '<div><div class="k">ผู้เช่า</div><div class="v">' + esc(v.name) + '</div></div><div><div class="k">เบอร์โทร</div><div class="v">' + esc(v.phone) + '</div></div>' +
     '<div class="full"><div class="k">วิธีรับกล้อง</div><div class="v">' + esc(pick) + (v.shipKm ? ' · ' + v.shipKm + ' กม.' : '') + '</div>' +
@@ -898,7 +911,7 @@ function drawPay(v, p) {
     '<hr class="sep"><h2 class="sec-t">แนบสลิปโอนเงิน</h2><p class="sec-d">หลักฐานการชำระเงิน · ถ่ายรูปหรือแคปหน้าจอสลิปจากแอปธนาคาร</p>' +
     '<div id="slipSlot"></div><button class="btn pri lg block" id="sendSlip" style="margin-top:12px" disabled>' + ic('send', 's20') + 'ส่งสลิปยืนยันการชำระเงิน</button></div>' +
     '<div class="card"><h2 class="sec-t">สรุปการจอง</h2><dl class="kv"><dt>กล้อง</dt><dd><b>' + esc(v.camera.name) + '</b> · ' + v.days + ' วัน</dd>' +
-    '<dt>นับวันเช่า</dt><dd>' + thD(v.start, true) + ' → ' + thD(v.end, true) + '</dd><dt>รับกล้อง</dt><dd>' + thD(v.pickupDate, true) + ' ' + esc(v.pickupTime) + ' น.</dd>' +
+    '<dt>นับวันเช่า</dt><dd>' + thD(v.start, true) + ' → ' + thD(addD(v.start, v.days), true) + '</dd><dt>รับกล้อง</dt><dd>' + thD(v.pickupDate, true) + ' ' + esc(v.pickupTime) + ' น.</dd>' +
     '<dt>คืนกล้อง</dt><dd>' + thD(v.returnDate, true) + ' ' + esc(v.returnTime) + ' น.' + (v.retReq ? '<br><span class="sm">ขอคืน ' + rqView(v.retReq) + '</span>' : '') + '</dd><dt>ผู้เช่า</dt><dd>' + esc(v.name) + ' · ' + esc(v.phone) + '</dd>' +
     '<dt>วิธีรับ</dt><dd>' + esc(v.shipLabel) + '</dd></dl>' +
     '<div class="sum" style="margin-top:12px"><div class="ln"><span>ค่าเช่า</span><span>' + money(v.rent) + '</span></div>' +
@@ -955,7 +968,7 @@ function vMine() {
     $('#mList').innerHTML = rows.length ? rows.map(function (v) {
       return '<button class="bk" data-code="' + esc(v.code) + '" style="text-align:left;cursor:pointer;width:100%"><div class="t"><span class="th">' + (v.camera.img ? '<img src="' + esc(v.camera.img) + '" alt="">' : ic('camera')) + '</span>' +
         '<div style="flex:1;min-width:0"><div class="row between wrapf" style="gap:6px"><b>' + esc(v.camera.name) + '</b>' + stBadge(v.status) + '</div>' +
-        '<div class="sm muted">' + esc(v.code) + ' · ' + thD(v.start) + ' → ' + thD(v.end) + '</div><div class="sm">คืน ' + thD(v.returnDate, true) + ' ' + esc(v.returnTime) + ' น.' + (v.retReq && v.retReq.status === 'pending' ? ' (ขอเปลี่ยน · รออนุมัติ)' : '') + ' · ' + money(v.total) + '</div>' +
+        '<div class="sm muted">' + esc(v.code) + ' · ' + thD(v.start) + ' → ' + thD(addD(v.start, v.days)) + '</div><div class="sm">คืน ' + thD(v.returnDate, true) + ' ' + esc(v.returnTime) + ' น.' + (v.retReq && v.retReq.status === 'pending' ? ' (ขอเปลี่ยน · รออนุมัติ)' : '') + ' · ' + money(v.total) + '</div>' +
         (v.status === 'pending' ? '<div class="sm" style="color:#9a3412;font-weight:600">' + ic('alert', 's16') + ' ยังไม่ได้แนบสลิป — แตะเพื่อชำระเงิน</div>' : '') + '</div></div></button>';
     }).join('') : '<div class="empty"><p>ไม่พบการจอง</p></div>';
     $$('#mList [data-code]').forEach(function (b) { b.onclick = function () { var o = l.filter(function (x) { return x.code === b.dataset.code; })[0]; go('bk', { code: o.code, token: o.token }); }; });
