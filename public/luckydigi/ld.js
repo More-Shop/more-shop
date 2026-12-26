@@ -328,7 +328,7 @@ function loadInit() {
   });
 }
 function applyInit(d) {
-  S.settings = d.settings; S.cams = d.cameras; S.today = d.today || fmtYmd(new Date(Date.now() + 7 * 3600000));
+  S.settings = applyRules(JSON.parse(JSON.stringify(d.settings))); S.cams = d.cameras; S.today = d.today || fmtYmd(new Date(Date.now() + 7 * 3600000));
   $('#shopName').textContent = d.settings.shopName || 'LuckyDigi.jpg';
   $('#tagline').textContent = d.settings.tagline || 'เช่ากล้องดิจิตอลรายวัน';
   document.title = (d.settings.shopName || 'LuckyDigi.jpg') + ' · ' + (d.settings.tagline || 'เช่ากล้องดิจิตอลรายวัน');
@@ -353,6 +353,15 @@ function vHome() {
     if (!S.settings) { main.innerHTML = errBox(e); $('#retry').onclick = render; }
   });
 }
+// กฎการจอง (ต้องตรงกับ Apps Script)
+var MAX_AHEAD = 3, GRACE_H = 2, MEET_FROM = '19:00', MEET_TO = '21:00';
+var METHOD_NAME = { meet: 'นัดรับคลองหก ราชมงคล', grab: 'ส่งแมส' };
+function applyRules(s) {
+  s.maxAhead = MAX_AHEAD; s.allowEarly = false; s.pickupFrom = MEET_FROM; s.pickupTo = MEET_TO;
+  s.ship = { meet: { on: true, fee: Number(s.ship && s.ship.meet && s.ship.meet.fee) || 0 }, grab: { on: true } };
+  return s;
+}
+function pickWin(ship) { return ship === 'meet' ? [MEET_FROM, MEET_TO] : ['00:00', '23:30']; }
 // ป้ายค่าฟิล์ม (เฉพาะกล้อง Instax)
 function filmTag(c) {
   return /instax/i.test((c.brand || '') + ' ' + c.name + ' ' + (c.subtitle || ''))
@@ -434,12 +443,12 @@ function clashMs(c, from, to) {
 // เวลารับ / เริ่มนับ 24 ชม. / คืนตามปกติ (ms)
 function tmOf(g, start, days, early, time) {
   var pick = atMs(early ? addD(start, -1) : start, time), base = early ? atMs(start, g.pickupFrom) : pick;
-  return { pick: pick, base: base, ret: base + days * 86400000 };
+  return { pick: pick, base: base, ret: base + days * 86400000 + GRACE_H * 3600000 };
 }
 // เวลารับที่เลือกได้ในวันเริ่ม s → [{t, ok}]
 function slotsOf(c, g, s, days, early) {
-  var f = early ? g.earlyFrom : g.pickupFrom, t = early ? g.earlyTo : g.pickupTo, now = Date.now();
-  return times(f, t).map(function (x) {
+  var w = pickWin(S.d && S.d.ship), now = Date.now();
+  return times(w[0], w[1]).map(function (x) {
     var m = tmOf(g, s, days, early, x);
     return { t: x, ok: m.pick > now && !clashMs(c, m.pick, m.ret + gapMs(g)) };
   });
@@ -503,19 +512,19 @@ function drawCam(c) {
     '<div class="pk" role="group" aria-label="จำนวนวันเช่า">' + c.packages.map(function (pk) {
       return '<button class="pkb" data-days="' + pk.days + '" aria-pressed="' + (d.days === pk.days) + '"><b>' + pk.days + '</b><span>วัน</span><em>' + money(pk.price) + '</em></button>';
     }).join('') + '</div>' +
-    '<hr class="sep"><h2 class="sec-t">2. เลือกวันเริ่มเช่า</h2><p class="sec-d">กดวันที่ว่าง (สีเขียว) เป็นวันแรกที่นับเป็นวันเช่า ระบบจะแสดงช่วงที่เช่าให้ดู</p>' +
+    '<hr class="sep"><h2 class="sec-t">2. เลือกการรับกล้อง</h2><p class="sec-d">เลือกก่อน แล้วจึงเลือกวันและเวลา · จองล่วงหน้าได้ไม่เกิน ' + MAX_AHEAD + ' วัน</p>' +
+    '<div class="seg" id="segShip" role="group" aria-label="การรับกล้อง"><button class="segb" data-m="meet" aria-pressed="' + (d.ship === 'meet') + '"><b>นัดรับคลองหก ราชมงคล</b><span>เวลา ' + MEET_FROM + '–' + MEET_TO + ' น.</span></button>' +
+    '<button class="segb" data-m="grab" aria-pressed="' + (d.ship === 'grab') + '"><b>ส่งแมส</b><span>เลือกเวลาได้เอง · จ่ายค่าส่งเอง</span></button></div>' +
+    '<hr class="sep"><h2 class="sec-t">3. เลือกวันเริ่มเช่า</h2><p class="sec-d">กดวันที่ว่าง (สีเขียว) เป็นวันแรกที่นับเป็นวันเช่า ระบบจะแสดงช่วงที่เช่าให้ดู</p>' +
     '<div class="cal" id="cal"><div class="calh"><button class="calnav" id="calP" aria-label="เดือนก่อน">' + ic('back', 's20') + '</button><b id="calT"></b>' +
     '<button class="calnav" id="calN" aria-label="เดือนถัดไป"><svg class="ic s20" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>' +
     '<div class="calg" id="calg"><div class="sk" style="grid-column:1/-1;height:240px"></div></div>' +
     '<div class="leg"><span><i style="background:#ecf7ef;border:1px solid #9fd3ae"></i>ว่าง</span><span><i style="background:#fff7e0;box-shadow:inset 0 -3px 0 #f2b233"></i>ว่างบางเวลา</span><span><i style="background:#fde8e6"></i>เต็มทุกเวลา</span><span><i style="background:var(--primary)"></i>วันเริ่มเช่า</span><span><i style="background:#bae6fd"></i>ช่วงที่เช่า</span>' + (g.allowEarly ? '<span><i style="background:#fde68a"></i>รับล่วงหน้า</span>' : '') + '</div></div>' +
     '<label class="fld" style="margin-top:12px"><span class="lb">หรือเลือกวันเริ่มเช่าจากช่องนี้</span><input class="in" type="date" id="dStart" value="' + esc(d.start) + '" min="' + addD(S.today, Number(g.minLead) || 0) + '" max="' + addD(S.today, Number(g.maxAhead) || 90) + '"></label>' +
-    '<hr class="sep"><h2 class="sec-t">3. เวลานัดรับกล้อง</h2><p class="sec-d">รับวันแรกของการเช่า ' + esc(g.pickupFrom) + '–' + esc(g.pickupTo) + ' น.' +
-    (g.allowEarly ? ' · หรือรับล่วงหน้าเย็นวันก่อน (' + esc(g.earlyFrom) + '–' + esc(g.earlyTo) + ' น.) ไม่คิดเป็นวันเพิ่ม' : '') + '</p>' +
-    (g.allowEarly ? '<div class="seg" role="group" aria-label="วันรับกล้อง"><button class="segb" data-early="0" aria-pressed="' + !d.early + '"><b>รับวันแรกของการเช่า</b><span id="segA"></span></button>' +
-      '<button class="segb" data-early="1" aria-pressed="' + !!d.early + '"><b>รับล่วงหน้าเย็นวันก่อน</b><span id="segB"></span></button></div>' : '') +
-    '<label class="fld" style="margin-top:12px"><span class="lb">เวลานัดรับ <span id="winT"></span></span><select class="in" id="pTime"></select></label>' +
+    '<hr class="sep"><h2 class="sec-t">4. เวลารับกล้อง</h2><p class="sec-d">รับวันแรกของการเช่า</p>' +
+    '<label class="fld" style="margin-top:12px"><span class="lb">เวลารับ <span id="winT"></span></span><select class="in" id="pTime"></select></label>' +
     '<p class="xs muted" id="pHint" style="margin:6px 0 0"></p>' +
-    '<hr class="sep"><h2 class="sec-t">4. เวลาคืนกล้อง</h2><p class="sec-d">คืนครบ 24 ชม. ต่อวันเช่า นับจากเวลารับ' + (g.allowEarly ? ' (รับล่วงหน้าเย็นวันก่อน นับจาก ' + esc(g.pickupFrom) + ' น. ของวันแรก)' : '') + '</p>' +
+    '<hr class="sep"><h2 class="sec-t">5. เวลาคืนกล้อง</h2><p class="sec-d">24 ชม. ต่อวันเช่า นับจากเวลารับ และให้เลทได้อีก ' + GRACE_H + ' ชม.</p>' +
     '<div class="box" id="retBox"></div><div id="rqBox"></div>' +
     '<div id="camSum" style="margin-top:16px"></div>' +
     '<div class="nextbar"><button class="btn pri lg block" id="toForm">ไปต่อ: กรอกข้อมูลผู้เช่า</button></div></div>' +
@@ -533,13 +542,14 @@ function drawCam(c) {
   $('#calN').onclick = function () { var m = ymd(S.calM + '-01'); m.setUTCMonth(m.getUTCMonth() + 1); S.calM = fmtYmd(m).slice(0, 7); drawCal(c); };
   $('#dStart').onchange = function () { pickStart(c, this.value); };
   $$('.segb').forEach(function (b) { b.onclick = function () {
-    var e = b.dataset.early === '1';
-    if (e && d.start) { var er = startErr(c, g, d.start, d.days, true); if (er) return toast(er, false); }
-    d.early = e; d.time = ''; $$('.segb').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); drawTimes(); drawCal(c); camSum(c);
+    d.ship = b.dataset.m; d.time = ''; $$('.segb').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    var er = d.start && startErr(c, g, d.start, d.days, d.early); if (er) { toast(er, false); d.start = ''; $('#dStart').value = ''; }
+    drawTimes(); drawCal(c); camSum(c);
   }; });
   $('#pTime').onchange = function () { d.time = this.value; drawRet(); camSum(c); };
   $('#toForm').onclick = function () {
     if (!d.days) return toast('กรุณาเลือกจำนวนวันเช่า', false);
+    if (!d.ship) { $('#segShip').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาเลือกการรับกล้องก่อน', false); }
     if (!d.start) { $('#cal').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณากดเลือกวันเริ่มเช่าในปฏิทิน', false); }
     var er = startErr(c, g, d.start, d.days, d.early); if (er) return toast(er, false);
     if (!d.time) return markBad($('#pTime'), 'กรุณาเลือกเวลานัดรับ');
@@ -556,13 +566,13 @@ function drawCam(c) {
   if (S.cal[c.id]) drawCal(c);
 }
 function drawTimes() {
-  var g = S.settings, d = S.d, c = S.camC, f = d.early ? g.earlyFrom : g.pickupFrom, t = d.early ? g.earlyTo : g.pickupTo;
+  var g = S.settings, d = S.d, c = S.camC, w = pickWin(d.ship), f = w[0], t = w[1];
   if (!$('#pTime')) return;
   var sl = d.start && c ? slotsOf(c, g, d.start, d.days || 1, d.early) : times(f, t).map(function (x) { return { t: x, ok: true }; });
   if (!sl.some(function (x) { return x.t === d.time && x.ok; })) d.time = '';
   var nBad = sl.filter(function (x) { return !x.ok; }).length;
-  $('#winT').textContent = '(' + f + '–' + t + ' น.)';
-  $('#pTime').innerHTML = '<option value="">' + (d.start ? 'เลือกเวลา' : 'เลือกวันเริ่มเช่าก่อน') + '</option>' + sl.map(function (x) { return '<option' + (x.t === d.time ? ' selected' : '') + (x.ok ? '' : ' disabled') + ' value="' + x.t + '">' + x.t + ' น.' + (x.ok ? '' : ' · ไม่ว่าง') + '</option>'; }).join('');
+  $('#winT').textContent = d.ship === 'meet' ? '(' + f + '–' + t + ' น.)' : d.ship === 'grab' ? '(เลือกได้เอง)' : '';
+  $('#pTime').innerHTML = '<option value="">' + (!d.ship ? 'เลือกการรับกล้องก่อน' : d.start ? 'เลือกเวลา' : 'เลือกวันเริ่มเช่าก่อน') + '</option>' + (d.ship ? sl : []).map(function (x) { return '<option' + (x.t === d.time ? ' selected' : '') + (x.ok ? '' : ' disabled') + ' value="' + x.t + '">' + x.t + ' น.' + (x.ok ? '' : ' · ไม่ว่าง') + '</option>'; }).join('');
   $('#pHint').textContent = d.start && nBad ? 'เวลาที่ขึ้นว่า "ไม่ว่าง" มีคนจองกล้องรุ่นนี้ไว้แล้ว หรือเลยเวลามาแล้ว' : '';
   drawRet();
   var r = rangeOf(d, g);
@@ -571,7 +581,7 @@ function drawTimes() {
 function drawRet() {
   var g = S.settings, d = S.d, r = rangeOf(d, g), el = $('#retBox');
   if (!el) return;
-  el.innerHTML = r && r.tm ? ic('ret', 's16') + ' คืนกล้อง <b>' + thD(r.retDate, true) + ' ' + r.retTime + ' น.</b> <span class="muted">(ครบ 24 ชม. × ' + d.days + ' วัน)</span>'
+  el.innerHTML = r && r.tm ? ic('ret', 's16') + ' คืนกล้อง <b>' + thD(r.retDate, true) + ' ' + r.retTime + ' น.</b> <span class="muted">(24 ชม. × ' + d.days + ' วัน + เลทได้ ' + GRACE_H + ' ชม.)</span>'
     : '<span class="muted">เลือกวันเริ่มเช่าและเวลารับก่อน ระบบจะคำนวณเวลาคืนให้</span>';
   var bx = $('#rqBox');
   if (g.allowReturnReq === false) { bx.innerHTML = ''; return; }
@@ -593,6 +603,7 @@ function drawRet() {
 function pickStart(c, s) {
   var g = S.settings, d = S.d;
   if (!s) return;
+  if (!d.ship) { $('#dStart').value = ''; $('#segShip').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาเลือกการรับกล้องก่อน', false); }
   var er = startErr(c, g, s, d.days || 1, d.early);
   if (er) { toast(er, false); $('#dStart').value = d.start; return; }
   d.start = s; $('#dStart').value = s; S.calM = s.slice(0, 7);
@@ -662,20 +673,19 @@ function calc(c, d, g) {
 function vForm() {
   needInit(function () {
     var d = S.d, c = d && camById(d.camId);
-    if (!c || !d.start || !d.time) return go('home', {}, true);
+    if (!c || !d.ship || !d.start || !d.time) return go('home', {}, true);
     drawForm(c);
   });
 }
 function drawForm(c) {
   var g = S.settings, d = S.d, r = rangeOf(d, g);
-  var ships = ['pickup', 'meet', 'delivery', 'grab', 'lineman'].filter(function (k) { return g.ship[k] && g.ship[k].on; });
-  if (ships.length === 1 && !d.ship) d.ship = ships[0];
+  var ships = [d.ship];
   main.innerHTML = backBtn('กลับไปเลือกวัน') + steps(3) +
     '<div class="card"><h1 class="h2">ข้อมูลผู้เช่า</h1><p class="sec-d">' + esc(c.name) + ' · ' + thD(r.start) + ' → ' + thD(r.end) + ' (' + d.days + ' วัน)</p>' +
     '<div class="stack"><label class="fld"><span class="lb">ชื่อ-นามสกุล <span class="req">*</span></span><input class="in" id="fName" autocomplete="name" value="' + esc(d.name) + '"></label>' +
     '<div class="grid2"><label class="fld"><span class="lb">เบอร์โทร <span class="req">*</span></span><input class="in" id="fPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="08X-XXX-XXXX" value="' + esc(d.phone) + '"></label>' +
     '<label class="fld"><span class="lb">LINE ID (ถ้ามี)</span><input class="in" id="fLine" autocomplete="off" value="' + esc(d.lineId) + '"><span class="hint">ร้านจะใช้ติดต่อเรื่องนัดรับ-คืนกล้อง</span></label></div></div>' +
-    '<hr class="sep"><h2 class="sec-t">วิธีรับกล้อง</h2><p class="sec-d">เลือกรับที่ร้าน นัดรับ หรือให้ส่งถึงที่อยู่</p><div class="opts" id="ships"></div><div id="shipSub"></div>' +
+    '<hr class="sep"><h2 class="sec-t">วิธีรับกล้อง</h2><p class="sec-d">ถ้าต้องการเปลี่ยน กด "กลับไปเลือกวัน"</p><div class="opts" id="ships"></div><div id="shipSub"></div>' +
     '<hr class="sep"><h2 class="sec-t">เอกสารยืนยันตัวตน</h2><p class="sec-d">ใช้ยืนยันตัวตนก่อนรับกล้องเท่านั้น ร้านเก็บเป็นความลับ</p><div class="stack" id="docs"></div>' +
     ((g.promos || []).length ? '<hr class="sep"><h2 class="sec-t">โปรโมชั่นส่วนลด</h2><p class="sec-d">เลือกได้ 1 โปรโมชั่น · ลดจากค่าเช่ากล้อง</p><div class="opts" id="promos"></div><div id="proofBox"></div>' : '') +
     '<hr class="sep"><div id="fSum"></div>' +
@@ -690,19 +700,18 @@ function saveForm() { var d = S.d; if (!d) return; lsSet('ld_me', { name: d.name
 function drawShips(c, ships) {
   var g = S.settings, d = S.d;
   $('#ships').innerHTML = ships.map(function (k) {
-    var sub = k === 'pickup' ? (g.shopPlace || 'รับที่ร้านตามนัด') : k === 'meet' ? (g.ship.meet.spots ? 'จุดนัด: ' + g.ship.meet.spots : 'นัดรับตามสถานที่ที่สะดวก') :
+    var sub = k === 'pickup' ? (g.shopPlace || 'รับที่ร้านตามนัด') : k === 'meet' ? 'เวลา ' + MEET_FROM + '–' + MEET_TO + ' น.' :
       k === 'delivery' ? 'ค่าส่งคิดตามระยะทางจาก Google Maps' + (g.ship.delivery.maxKm ? ' (ไม่เกิน ' + g.ship.delivery.maxKm + ' กม.)' : '') : 'ร้านเรียกรถส่งให้ ลูกค้าจ่ายค่าส่งกับคนขับเอง';
     var fee = k === 'meet' ? (Number(g.ship.meet.fee) ? '+' + money(g.ship.meet.fee) : 'ฟรี') : k === 'pickup' ? 'ฟรี' : k === 'delivery' ? (d.quote ? '+' + money(d.quote.fee) : 'ตามระยะทาง') : 'จ่ายเอง';
-    var lab = k === 'grab' ? 'ส่งผ่าน Grab' : k === 'lineman' ? 'ส่งผ่าน LINE MAN' : k === 'delivery' ? 'ร้านส่งให้' : k === 'meet' ? 'นัดรับ' : 'รับเองที่ร้าน';
+    var lab = METHOD_NAME[k];
     return '<button class="opt" data-ship="' + k + '" aria-pressed="' + (d.ship === k) + '"><span class="oi">' + ic(SHIPIC[k], 's20') + '</span><span style="flex:1;min-width:0"><b>' + lab + '</b><span>' + esc(sub) + '</span></span><span class="fee">' + fee + '</span></button>';
   }).join('');
   $$('[data-ship]').forEach(function (b) { b.onclick = function () { d.ship = b.dataset.ship; drawShips(c, ships); fSum(c); }; });
   var sub = '';
-  if (d.ship === 'meet') sub = '<div class="sub-in"><label class="fld"><span class="lb">สถานที่ที่สะดวกนัดรับ <span class="req">*</span></span><input class="in" id="fMeet" value="' + esc(d.meet) + '" placeholder="เช่น BTS อโศก ทางออก 3"></label></div>';
   if (d.ship === 'delivery' || d.ship === 'grab' || d.ship === 'lineman') {
     sub = '<div class="sub-in"><label class="fld"><span class="lb">ที่อยู่จัดส่ง <span class="req">*</span></span><textarea class="in" id="fAddr" autocomplete="street-address" placeholder="บ้านเลขที่ หมู่บ้าน/คอนโด ถนน ตำบล อำเภอ จังหวัด รหัสไปรษณีย์ + จุดสังเกต">' + esc(d.address) + '</textarea></label>' +
       (d.ship === 'delivery' ? '<div class="row wrapf" style="margin-top:10px;gap:8px"><button class="btn out sm" id="gps">' + ic('gps', 's18') + 'ใช้ตำแหน่งปัจจุบัน</button><button class="btn soft sm" id="quote">' + ic('map', 's18') + 'คำนวณค่าส่ง</button></div><div id="qOut" style="margin-top:10px"></div>'
-        : '<p class="hint" style="margin-top:8px">ร้านจะเรียก ' + (d.ship === 'grab' ? 'Grab' : 'LINE MAN') + ' ส่งกล้องให้ตามวันเวลาที่นัด ค่าส่งลูกค้าจ่ายกับคนขับเอง (ไม่รวมในยอดโอน)</p>') + '</div>';
+        : '<p class="hint" style="margin-top:8px">ร้านจะเรียกแมสส่งกล้องให้ตามวันเวลาที่เลือก ค่าส่งลูกค้าจ่ายกับคนขับเอง (ไม่รวมในยอดโอน)</p>') + '</div>';
   }
   $('#shipSub').innerHTML = sub;
   if ($('#fMeet')) $('#fMeet').oninput = function () { d.meet = this.value; };
@@ -795,7 +804,6 @@ function submitForm(c) {
   if (d.name.length < 2) return markBad($('#fName'), 'กรุณากรอกชื่อ-นามสกุล');
   if (!/^0\d{9}$/.test(d.phone)) return markBad($('#fPhone'), 'เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0');
   if (!d.ship) { $('#ships').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาเลือกวิธีรับกล้อง', false); }
-  if (d.ship === 'meet' && d.meet.trim().length < 3) return markBad($('#fMeet'), 'กรุณาบอกสถานที่ที่สะดวกนัดรับ');
   if ((d.ship === 'delivery' || d.ship === 'grab' || d.ship === 'lineman') && d.address.trim().length < 10) return markBad($('#fAddr'), 'กรุณากรอกที่อยู่จัดส่งให้ครบ');
   if (d.ship === 'delivery' && !d.quote) return markBad($('#fAddr'), 'กรุณากด "คำนวณค่าส่ง" ก่อน');
   if (d.ship === 'delivery' && d.quote.tooFar) return toast('ที่อยู่นี้ไกลเกินระยะที่ร้านส่งได้ กรุณาเลือก Grab / LINE MAN', false);
@@ -806,7 +814,7 @@ function submitForm(c) {
   if ($('#fAgree') && !$('#fAgree').checked) { $('#fAgree').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาติ๊กยอมรับเงื่อนไขการเช่า', false); }
   saveForm();
   var x = calc(c, d, g), r = rangeOf(d, g);
-  var shipTxt = { pickup: 'รับเองที่ร้าน', meet: 'นัดรับ · ' + d.meet, delivery: 'ร้านส่งให้ · ' + (d.quote ? d.quote.km + ' กม.' : ''), grab: 'ส่งผ่าน Grab', lineman: 'ส่งผ่าน LINE MAN' }[d.ship];
+  var shipTxt = METHOD_NAME[d.ship];
   ask({
     title: 'ตรวจสอบก่อนยืนยันการจอง', ok: 'ยืนยันการจอง', cancel: 'กลับไปแก้ไข',
     html: '<dl class="kv"><dt>กล้อง</dt><dd><b>' + esc(c.name) + '</b> · ' + d.days + ' วัน</dd><dt>ผู้เช่า</dt><dd>' + esc(d.name) + ' · ' + esc(d.phone) + '</dd>' +
