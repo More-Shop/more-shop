@@ -858,6 +858,8 @@ function submitForm(c) {
 // ---------- การจอง: ชำระเงิน / ตั๋ว ----------
 var ST = { pending: ['รอชำระเงิน / แนบสลิป', 'b-warn'], paid: ['ชำระแล้ว · รอรับกล้อง', 'b-ok'], out: ['รับกล้องแล้ว · กำลังเช่า', 'b-pri'],
   returned: ['คืนกล้องแล้ว', 'b-neu'], expired: ['หมดเวลาชำระเงิน', 'b-dan'], cancelled: ['ยกเลิกแล้ว', 'b-dan'] };
+ST.wait = ['รอร้านรับจอง', 'b-warn'];
+function waiting(v) { return v.status === 'paid' && v.acked === false; }
 function stBadge(s) { var x = ST[s] || [s, 'b-neu']; return '<span class="badge ' + x[1] + '">' + esc(x[0]) + '</span>'; }
 function remember(v) {
   var l = lsGet('ld_bk', []), ch = false;
@@ -873,6 +875,7 @@ function vBk(p) {
 }
 function drawBk(v, p) {
   if (v.status === 'pending') return drawPay(v, p);
+  if (waiting(v)) return drawWait(v, p);
   var ok = v.status === 'paid' || v.status === 'out' || v.status === 'returned';
   var pick = { pickup: 'รับเองที่ร้าน', meet: 'นัดรับ', delivery: 'ร้านส่งให้', grab: 'ส่งผ่าน Grab', lineman: 'ส่งผ่าน LINE MAN' }[v.ship] || v.shipLabel;
   main.innerHTML = (ok ? steps(5) : '') +
@@ -896,6 +899,15 @@ function drawBk(v, p) {
     '<div class="acts" style="margin-top:16px"><button class="btn out" id="toMine">การจองของฉัน</button><button class="btn pri" id="toHome">เช่ากล้องเพิ่ม</button></div>';
   $('#toMine').onclick = function () { go('mine'); };
   $('#toHome').onclick = function () { go('home'); };
+}
+function drawWait(v, p) {
+  main.innerHTML = steps(4) +
+    '<div class="card" style="text-align:center"><h1 class="h2">ส่งสลิปแล้ว รอร้านรับจอง</h1><p class="muted">เมื่อแอดมินกดรับจองแล้ว ข้อมูลการจองจะขึ้นที่หน้านี้</p>' +
+    '<p style="margin:10px 0">' + stBadge('wait') + '</p><p class="sm">การจอง <b>' + esc(v.code) + '</b> · ' + esc(v.camera.name) + ' · ' + money(v.total) + '</p>' +
+    (v.contact ? '<p class="sm muted">ติดต่อร้าน: ' + esc(v.contact) + '</p>' : '') + '</div>' +
+    '<div class="acts" style="margin-top:16px"><button class="btn out" id="toMine">การจองของฉัน</button><button class="btn pri" id="wRe">เช็กสถานะอีกครั้ง</button></div>';
+  $('#toMine').onclick = function () { go('mine'); };
+  $('#wRe').onclick = function () { render(); };
 }
 function drawPay(v, p) {
   var pay = v.pay || {};
@@ -971,7 +983,7 @@ function vMine() {
     rows.forEach(remember);
     $('#mList').innerHTML = rows.length ? rows.map(function (v) {
       return '<button class="bk" data-code="' + esc(v.code) + '" style="text-align:left;cursor:pointer;width:100%"><div class="t"><span class="th">' + (v.camera.img ? '<img src="' + esc(v.camera.img) + '" alt="">' : ic('camera')) + '</span>' +
-        '<div style="flex:1;min-width:0"><div class="row between wrapf" style="gap:6px"><b>' + esc(v.camera.name) + '</b>' + stBadge(v.status) + '</div>' +
+        '<div style="flex:1;min-width:0"><div class="row between wrapf" style="gap:6px"><b>' + esc(v.camera.name) + '</b>' + stBadge(waiting(v) ? 'wait' : v.status) + '</div>' +
         '<div class="sm muted">' + esc(v.code) + ' · ' + thD(v.start) + ' → ' + thD(addD(v.start, v.days)) + '</div><div class="sm">คืน ' + thD(v.returnDate, true) + ' ' + esc(v.returnTime) + ' น.' + (v.retReq && v.retReq.status === 'pending' ? ' (ขอเปลี่ยน · รออนุมัติ)' : '') + ' · ' + money(v.total) + '</div>' +
         (v.status === 'pending' ? '<div class="sm" style="color:#9a3412;font-weight:600">' + ic('alert', 's16') + ' ยังไม่ได้แนบสลิป — แตะเพื่อชำระเงิน</div>' : '') + '</div></div></button>';
     }).join('') : '<div class="empty"><p>ไม่พบการจอง</p></div>';
@@ -1052,7 +1064,9 @@ function bkCard(b, today) {
   if (b.slip_path || (b.docs || []).length) acts += '<button class="btn out sm" data-ba="files" data-id="' + b.id + '">' + ic('image', 's18') + 'สลิป / เอกสาร</button>';
   var rq = b.ret_req, rqP = rq && rq.status === 'pending' && ['pending', 'paid', 'out'].indexOf(b.status) >= 0;
   if (rqP) acts += '<button class="btn ok sm" data-ba="retok" data-id="' + b.id + '">' + ic('check', 's18') + 'อนุมัติเวลาคืน</button><button class="btn out sm" data-ba="retno" data-id="' + b.id + '">ไม่อนุมัติ</button>';
-  if (b.status === 'paid') acts += '<button class="btn pri sm" data-ba="out" data-id="' + b.id + '">' + ic('check', 's18') + 'ลูกค้ารับกล้องแล้ว</button>';
+  var noAck = b.status === 'paid' && b.ack_at === '';
+  if (noAck) acts += '<button class="btn pri sm" data-ba="ack" data-id="' + b.id + '">' + ic('check', 's18') + 'รับจองแล้ว</button>';
+  if (b.status === 'paid' && !noAck) acts += '<button class="btn pri sm" data-ba="out" data-id="' + b.id + '">' + ic('check', 's18') + 'ลูกค้ารับกล้องแล้ว</button>';
   if (b.status === 'out' || b.status === 'paid') acts += '<button class="btn ok sm" data-ba="return" data-id="' + b.id + '">' + ic('ret', 's18') + 'คืนกล้องแล้ว</button>';
   if (b.status === 'returned' && Number(b.deposit) && !b.deposit_back_at) acts += '<button class="btn pri sm" data-ba="deposit" data-id="' + b.id + '">คืนมัดจำแล้ว</button>';
   if (b.status === 'out') acts += '<button class="btn ghost sm" data-ba="unout" data-id="' + b.id + '">ย้อนสถานะ</button>';
@@ -1061,7 +1075,7 @@ function bkCard(b, today) {
   acts += '<button class="btn ghost sm" data-ba="note" data-id="' + b.id + '">' + ic('edit', 's18') + 'โน้ต</button>';
   if (['pending', 'paid', 'out'].indexOf(b.status) >= 0) acts += '<button class="btn dan sm" data-ba="cancel" data-id="' + b.id + '">ยกเลิก</button>';
   return '<div class="bk"><div class="t"><span class="th">' + (b.img ? '<img src="' + esc(b.img) + '" alt="">' : ic('camera')) + '</span><div style="flex:1;min-width:0">' +
-    '<div class="row between wrapf" style="gap:6px"><b>' + esc(cm.name || '-') + ' · ' + b.days + ' วัน</b>' + stBadge(b.status) + '</div>' +
+    '<div class="row between wrapf" style="gap:6px"><b>' + esc(cm.name || '-') + ' · ' + b.days + ' วัน</b>' + stBadge(noAck ? 'wait' : b.status) + '</div>' +
     '<div class="xs muted">' + esc(b.code) + ' · จองเมื่อ ' + thDate(b.created_at) + '</div></div></div>' +
     (late ? '<div class="box dan" style="margin-top:8px">' + ic('alert', 's16') + ' เลยกำหนดคืน ' + diffD(b.return_date, today) + ' วัน</div>' : dueToday ? '<div class="box warn" style="margin-top:8px">' + ic('clock', 's16') + ' ต้องคืนวันนี้ ' + esc(b.return_time) + ' น.</div>' : '') +
     (rqP ? '<div class="box warn" style="margin-top:8px">' + ic('clock', 's16') + ' ลูกค้าขอคืน <b>' + thD(rq.date, true) + ' ' + esc(rq.time) + ' น.</b> (ปกติ ' + thD(b.return_date, true) + ' ' + esc(b.return_time) + ' น.)' + (rq.note ? '<br>“' + esc(rq.note) + '”' : '') + '</div>' : '') +
@@ -1090,6 +1104,7 @@ function bkAction(id, act, btn) {
     }).catch(function (e) { done(); toast(niceErr(e), false); });
   }
   var cfg = {
+    ack: ['รับการจองนี้?', b.renter_name + ' · ' + (b.camera || {}).name + '\nลูกค้าจะเห็นข้อมูลการจองหลังกด', 'รับจองแล้ว'],
     out: ['บันทึกว่าลูกค้ารับกล้องแล้ว?', b.renter_name + ' · ' + (b.camera || {}).name, 'บันทึก'],
     return: ['บันทึกว่าคืนกล้องแล้ว?', 'ตรวจสภาพกล้องและอุปกรณ์ครบก่อนกด' + (Number(b.deposit) ? '\nค่ามัดจำ ' + money(b.deposit) + ' ต้องโอนคืนลูกค้า' : ''), 'คืนกล้องแล้ว'],
     deposit: ['บันทึกว่าคืนมัดจำแล้ว?', 'โอนคืน ' + money(b.deposit) + ' ให้ ' + b.renter_name, 'คืนมัดจำแล้ว'],
