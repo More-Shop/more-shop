@@ -357,7 +357,7 @@ function vHome() {
 var MAX_AHEAD = 3, GRACE_H = 2, MEET_FROM = '19:00', MEET_TO = '21:00';
 var METHOD_NAME = { meet: 'นัดรับคลองหก ราชมงคล', grab: 'ส่งแมส' };
 function applyRules(s) {
-  s.maxAhead = MAX_AHEAD; s.allowEarly = false; s.pickupFrom = MEET_FROM; s.pickupTo = MEET_TO;
+  s.maxAhead = MAX_AHEAD; s.allowEarly = false; s.promos = []; s.pickupFrom = MEET_FROM; s.pickupTo = MEET_TO;
   s.ship = { meet: { on: true, fee: Number(s.ship && s.ship.meet && s.ship.meet.fee) || 0 }, grab: { on: true } };
   return s;
 }
@@ -697,10 +697,10 @@ function drawForm(c) {
     '<div class="card"><h1 class="h2">ข้อมูลผู้เช่า</h1><p class="sec-d">' + esc(c.name) + ' · ' + thD(r.start) + ' → ' + thD(r.end) + ' (' + d.days + ' วัน)</p>' +
     '<div class="stack"><label class="fld"><span class="lb">ชื่อ-นามสกุล <span class="req">*</span></span><input class="in" id="fName" autocomplete="name" value="' + esc(d.name) + '"></label>' +
     '<div class="grid2"><label class="fld"><span class="lb">เบอร์โทร <span class="req">*</span></span><input class="in" id="fPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="08X-XXX-XXXX" value="' + esc(d.phone) + '"></label>' +
-    '<label class="fld"><span class="lb">LINE ID (ถ้ามี)</span><input class="in" id="fLine" autocomplete="off" value="' + esc(d.lineId) + '"><span class="hint">ร้านจะใช้ติดต่อเรื่องนัดรับ-คืนกล้อง</span></label></div></div>' +
+    '<label class="fld"><span class="lb">LINE ID <span class="req">*</span></span><input class="in" id="fLine" autocomplete="off" value="' + esc(d.lineId) + '"><span class="hint">ร้านจะใช้ติดต่อเรื่องนัดรับ-คืนกล้อง</span></label></div></div>' +
     '<hr class="sep"><h2 class="sec-t">วิธีรับกล้อง</h2><p class="sec-d">ถ้าต้องการเปลี่ยน กด "กลับไปเลือกวัน"</p><div class="opts" id="ships"></div><div id="shipSub"></div>' +
     '<hr class="sep"><h2 class="sec-t">เอกสารยืนยันตัวตน</h2><p class="sec-d">ใช้ยืนยันตัวตนก่อนรับกล้องเท่านั้น ร้านเก็บเป็นความลับ</p><div class="stack" id="docs"></div>' +
-    ((g.promos || []).length ? '<hr class="sep"><h2 class="sec-t">โปรโมชั่นส่วนลด</h2><p class="sec-d">เลือกได้ 1 โปรโมชั่น · ลดจากค่าเช่ากล้อง</p><div class="opts" id="promos"></div><div id="proofBox"></div>' : '') +
+    '<hr class="sep"><h2 class="sec-t">โปรโมชั่น</h2><div style="background:#ffe234;color:#c40000;border:2px solid #c40000;border-radius:14px;padding:14px;text-align:center;font-size:19px;font-weight:700">โปรเปิดร้าน ส่งฟรี ราชมงคลคลองหก</div>' +
     '<hr class="sep"><div id="fSum"></div>' +
     (g.terms ? '<label class="chk" style="margin-top:10px"><input type="checkbox" id="fAgree"><span class="sm">ยอมรับเงื่อนไขการเช่า<br><span class="muted" style="white-space:pre-wrap">' + esc(g.terms) + '</span></span></label>' : '') +
     '<div class="nextbar"><button class="btn pri lg block" id="fNext">ไปต่อ: ตรวจสอบและยืนยันการจอง</button></div></div>';
@@ -816,6 +816,7 @@ function submitForm(c) {
   d.name = $('#fName').value.trim(); d.phone = digits($('#fPhone').value); d.lineId = $('#fLine').value.trim();
   if (d.name.length < 2) return markBad($('#fName'), 'กรุณากรอกชื่อ-นามสกุล');
   if (!/^0\d{9}$/.test(d.phone)) return markBad($('#fPhone'), 'เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0');
+  if (!d.lineId) return markBad($('#fLine'), 'กรุณากรอก LINE ID');
   if (!d.ship) { $('#ships').scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('กรุณาเลือกวิธีรับกล้อง', false); }
   if ((d.ship === 'delivery' || d.ship === 'grab' || d.ship === 'lineman') && d.address.trim().length < 10) return markBad($('#fAddr'), 'กรุณากรอกที่อยู่จัดส่งให้ครบ');
   if (d.ship === 'delivery' && !d.quote) return markBad($('#fAddr'), 'กรุณากด "คำนวณค่าส่ง" ก่อน');
