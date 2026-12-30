@@ -51,6 +51,7 @@
   }
   function safeUrl(u) { u = String(u || ''); return /^https:\/\//i.test(u) ? u : ''; }
   function prodName(p) { return String(p || '').replace(/\s+/g, ' ').trim(); }
+  function platCls(p) { return { Facebook: 'fb', TikTok: 'tt', Instagram: 'ig', YouTube: 'yt' }[p] || ''; }
   function isUnknown(p) { return !p || p === 'ยังไม่ระบุสินค้า'; }
 
   // ---------- data ----------
@@ -258,7 +259,7 @@
     var box = $('plats');
     box.textContent = '';
     plat.forEach(function (p) {
-      var c = el('div', 'plat');
+      var c = el('div', 'plat ' + platCls(p.platform));
       var h = el('div', 'pn');
       h.innerHTML = ICON[p.platform];
       h.appendChild(document.createTextNode(p.platform));
@@ -299,9 +300,9 @@
     var LIM = 10;
     var list = S.showAll ? posts : posts.slice(0, LIM);
     list.forEach(function (p) {
-      var li = el('li', 'post');
+      var li = el('li', 'post ' + platCls(p.platform));
       var h = el('div', 'post-h');
-      var b = el('span', 'badge');
+      var b = el('span', 'badge ' + platCls(p.platform));
       b.textContent = (p.platform || '') + (p.type ? ' · ' + p.type : '');
       h.appendChild(b);
       h.appendChild(el('span', '', thDay(day(p.date)) + (p.time ? ' ' + p.time + ' น.' : '')));

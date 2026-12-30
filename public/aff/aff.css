@@ -563,3 +563,22 @@ body {
 .empty { background: #eef9f9; }
 [data-theme="dark"] .empty { background: #11292b; }
 @media (prefers-reduced-motion: reduce) { .post { transition: none; } }
+
+/* platform colours (user asked 30/12/69, like the old dashboard: blue bar = Facebook, red bar = TikTok) */
+:root { --fb: #1877F2; --tt: #FE2C55; --ig: #C13584; --yt: #E62117; }
+.plat { border-top: 6px solid var(--line); background: var(--surface-raised); }
+.plat.fb { border-top-color: var(--fb); }
+.plat.tt { border-top-color: var(--tt); }
+.plat.fb .pn { color: #0b4fb3; } .plat.fb .pn svg { stroke: var(--fb); }
+.plat.tt .pn { color: #b3123a; } .plat.tt .pn svg { stroke: var(--tt); }
+[data-theme="dark"] .plat.fb .pn { color: #8ab8ff; } [data-theme="dark"] .plat.tt .pn { color: #ff8aa3; }
+.post.fb { border-left-color: var(--fb); }
+.post.tt { border-left-color: var(--tt); }
+.post.ig { border-left-color: var(--ig); }
+.post.yt { border-left-color: var(--yt); }
+.badge.fb { background: #e7f0fe; color: #0b4fb3; }
+.badge.tt { background: #ffe8ee; color: #b3123a; }
+.badge.ig { background: #fbe9f4; color: #8e1f5f; }
+.badge.yt { background: #fde9e8; color: #a3150f; }
+[data-theme="dark"] .badge.fb { background: #12264a; color: #8ab8ff; }
+[data-theme="dark"] .badge.tt { background: #3a1220; color: #ff8aa3; }

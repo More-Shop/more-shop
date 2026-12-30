@@ -30,6 +30,7 @@
     var p = ymd.split('-');
     return Number(p[2]) + ' ' + MON[Number(p[1]) - 1] + ' ' + String((Number(p[0]) + 543) % 100).padStart(2, '0');
   }
+  function platCls(p) { return { Facebook: 'fb', TikTok: 'tt', Instagram: 'ig', YouTube: 'yt' }[p] || ''; }
   function pname(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
   function key(d, p) { return d + '|' + pname(p).toLowerCase(); }
   function numIn(v) {
@@ -772,9 +773,9 @@
     }
     var ul = el('ul', 'posts');
     list.forEach(function (p) {
-      var li = el('li', 'post edit');
+      var li = el('li', 'post edit ' + platCls(p.platform));
       var h = el('div', 'post-h');
-      h.appendChild(el('span', 'badge', (p.platform || '') + (p.type ? ' · ' + p.type : '')));
+      h.appendChild(el('span', 'badge ' + platCls(p.platform), (p.platform || '') + (p.type ? ' · ' + p.type : '')));
       if (p.manual) h.appendChild(el('span', 'badge soft', 'เพิ่มเอง'));
       h.appendChild(el('span', '', thDay(p.date) + (p.time ? ' ' + p.time + ' น.' : '')));
       li.appendChild(h);
