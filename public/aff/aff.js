@@ -179,11 +179,13 @@
     if (!(max > 0)) max = 1;
     var nice = niceMax(max);
     var cw = (W - padL) / daily.length;
-    var bw = Math.max(2, Math.min(28, cw * 0.7));
+    var bw = Math.max(2, Math.min(28, cw * 0.66));
     var svg = document.createElementNS(SVGNS, 'svg');
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', 'กราฟค่าคอมมิชชันรายวัน');
+    svg.innerHTML = '<defs><linearGradient id="affBar" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#1A7F88"/><stop offset="1" stop-color="#87CCD0"/></linearGradient></defs>';
     [0, 0.5, 1].forEach(function (f) {
       var y = padT + (H - padT - padB) * (1 - f);
       var ln = document.createElementNS(SVGNS, 'line');
@@ -203,7 +205,7 @@
       var r = document.createElementNS(SVGNS, 'rect');
       r.setAttribute('x', x); r.setAttribute('width', bw);
       r.setAttribute('y', H - padB - h); r.setAttribute('height', Math.max(0, h));
-      r.setAttribute('rx', Math.min(3, bw / 2));
+      r.setAttribute('rx', Math.min(6, bw / 2));
       r.setAttribute('class', 'bar-r' + (i === S.sel ? ' on' : ''));
       svg.appendChild(r);
       rects.push(r);

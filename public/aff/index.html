@@ -8,7 +8,7 @@
 <title>Dashboard Shopee Affiliate</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232FA3AC'/%3E%3Cpath d='M6 17V11M10 17V7M14 17v-4M18 17V9' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="tokens.css?v=1">
-<link rel="stylesheet" href="aff.css?v=4">
+<link rel="stylesheet" href="aff.css?v=6">
 </head>
 <body class="nodata">
 <header class="hd">
@@ -23,44 +23,51 @@
 </header>
 
 <main class="wrap" id="main">
-  <div class="bar">
-    <div class="seg" role="group" aria-label="ช่วงเวลา">
-      <button type="button" data-range="7" aria-pressed="false">7 วัน</button>
-      <button type="button" data-range="30" aria-pressed="true">30 วัน</button>
-      <button type="button" data-range="all" aria-pressed="false">ทั้งหมด</button>
+  <section class="hero" aria-label="สรุป">
+    <div class="hero-top">
+      <div class="seg" role="group" aria-label="ช่วงเวลา">
+        <button type="button" data-range="7" aria-pressed="false">7 วัน</button>
+        <button type="button" data-range="30" aria-pressed="true">30 วัน</button>
+        <button type="button" data-range="all" aria-pressed="false">ทั้งหมด</button>
+      </div>
+      <p class="upd" id="upd">กำลังโหลดข้อมูล…</p>
     </div>
-    <p class="upd" id="upd">กำลังโหลดข้อมูล…</p>
-  </div>
+    <div class="hero-main">
+      <div class="hero-k">
+        <span class="tl">ค่าคอมมิชชัน</span>
+        <div class="num" id="kComm">–</div>
+        <div class="sub" id="kCommSub">ยอดประมาณการจาก Shopee</div>
+      </div>
+      <p class="lead" id="lead"></p>
+    </div>
+  </section>
 
   <div class="alert" id="err" role="alert" hidden></div>
 
-  <p class="lead" id="lead"></p>
-
   <section class="kpis" aria-label="ตัวเลขสรุป">
     <div class="tile">
+      <span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4zM17 10l4-2v8l-4-2"/></svg></span>
       <div class="tl">โพสต์คลิป</div>
       <div class="num" id="kPosts">–</div>
       <div class="sub" id="kPostsSub">&nbsp;</div>
     </div>
     <div class="tile">
+      <span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6"/></svg></span>
       <div class="tl">ยอดวิวรวม</div>
       <div class="num" id="kViews">–</div>
       <div class="sub" id="kViewsSub">จำนวนครั้งที่เล่นคลิป</div>
     </div>
     <div class="tile">
+      <span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3v9l2.5-2.5L14 15l2-1-2.5-5H17z"/></svg></span>
       <div class="tl">คลิกลิงก์ Shopee</div>
       <div class="num" id="kClicks">–</div>
       <div class="sub">จากรายงาน Shopee</div>
     </div>
     <div class="tile">
+      <span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/></svg></span>
       <div class="tl">คำสั่งซื้อ</div>
       <div class="num" id="kOrders">–</div>
       <div class="sub">จากรายงาน Shopee</div>
-    </div>
-    <div class="tile main">
-      <div class="tl">ค่าคอมมิชชัน</div>
-      <div class="num" id="kComm">–</div>
-      <div class="sub" id="kCommSub">ยอดประมาณการจาก Shopee</div>
     </div>
   </section>
 
@@ -109,6 +116,6 @@
 </main>
 
 <script src="config.js?v=1"></script>
-<script src="aff.js?v=3"></script>
+<script src="aff.js?v=4"></script>
 </body>
 </html>
