@@ -382,3 +382,62 @@ body.noscroll { overflow: hidden; }
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+/* ---------- Aqua Splash theme (user asked 30/12/69: same as the IT card — PANTONE 14-4812 #87CCD0 with a glow) ---------- */
+:root, [data-theme="light"] {
+  --aqua: #87CCD0;          /* Aqua Splash */
+  --aqua-light: #c2e7ea;
+  --aqua-pale: #f0fbfb;
+  --aqua-deep: #1A7F88;     /* buttons' text-on-white, links */
+  --aqua-ink: #0B4F55;      /* text on aqua fills */
+  --aqua-glow: 0 0 0 1px rgba(135, 204, 208, 0.65), 0 6px 22px rgba(135, 204, 208, 0.55);
+  --aqua-grad: linear-gradient(135deg, var(--aqua-pale) 0%, var(--aqua-light) 45%, var(--aqua) 100%);
+  --surface: #f4fbfb;
+  --primary: var(--aqua-deep);
+  --primary-hover: #12666E;
+  --primary-soft: #e3f5f6;
+  --primary-text: var(--aqua-deep);
+  --on-primary: #ffffff;
+  --focus-ring: var(--aqua-deep);
+}
+[data-theme="dark"] {
+  --aqua-ink: #062b2e;
+  --aqua-deep: #9fdde0;
+  --aqua-glow: 0 0 0 1px rgba(135, 204, 208, 0.45), 0 6px 22px rgba(135, 204, 208, 0.25);
+  --aqua-grad: linear-gradient(135deg, #b6e3e6 0%, #9bd7db 45%, var(--aqua) 100%);
+  --surface: #0d1617;
+  --primary: var(--aqua);
+  --primary-hover: #a6dde0;
+  --primary-soft: #11292b;
+  --primary-text: #9fdde0;
+  --on-primary: #062b2e;
+  --focus-ring: #9fdde0;
+}
+.hd { background: var(--aqua-grad); border-bottom: 0; box-shadow: var(--aqua-glow); position: relative; z-index: 1; }
+.hd-t h1, .hd .back { color: var(--aqua-ink); }
+.hd-t p { color: var(--aqua-ink); opacity: 0.85; }
+.hd .ghost { color: var(--aqua-ink); }
+.hd .ghost:hover, .hd .back:hover { background: rgba(255, 255, 255, 0.45); }
+.mark { background: linear-gradient(135deg, #2FA3AC 0%, var(--aqua) 100%); box-shadow: var(--aqua-glow); }
+.mark svg { stroke: #ffffff; }
+.seg button[aria-pressed="true"],
+.btn.primary,
+.hd-add {
+  background: var(--aqua-grad);
+  border-color: var(--aqua);
+  color: var(--aqua-ink);
+  box-shadow: var(--aqua-glow);
+  font-weight: 600;
+}
+.btn.primary:hover, .hd-add:hover { background: linear-gradient(135deg, var(--aqua-light) 0%, var(--aqua) 100%); }
+.hd-add { background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(255, 255, 255, 0.8); }
+.tile.main { background: var(--aqua-grad); box-shadow: var(--aqua-glow); }
+.tile.main .tl, .tile.main .num, .tile.main .sub { color: var(--aqua-ink); }
+.chart .bar-r { fill: #2FA3AC; }
+.chart .bar-r.on { fill: var(--aqua-ink); }
+[data-theme="dark"] .chart .bar-r { fill: var(--aqua); }
+[data-theme="dark"] .chart .bar-r.on { fill: #ffffff; }
+.drop { border-color: var(--aqua); background: var(--primary-soft); }
+.drop.over, .drop:focus-within { border-color: var(--aqua-deep); box-shadow: var(--aqua-glow); }
+.badge.soft { background: var(--aqua-light); color: var(--aqua-ink); }
+.card.narrow { box-shadow: var(--aqua-glow); border-color: var(--aqua-light); }
