@@ -77,11 +77,16 @@
     var pm = new Map();
     function prod(name) {
       var k = prodName(name) || 'ยังไม่ระบุสินค้า';
-      if (!pm.has(k)) pm.set(k, { product: k, posts: 0, views: 0, clicks: 0, orders: 0, commission: 0 });
+      if (!pm.has(k)) pm.set(k, { product: k, posts: 0, views: 0, clicks: 0, orders: 0, commission: 0, hasClicks: false, hasSales: false });
       return pm.get(k);
     }
     posts.forEach(function (p) { var r = prod(p.product); r.posts++; r.views += n(p.views); });
-    sales.forEach(function (s) { var r = prod(s.product); r.clicks += n(s.clicks); r.orders += n(s.orders); r.commission += n(s.commission); });
+    sales.forEach(function (s) {
+      if (!prodName(s.product)) return; // "all products" rows count only in the totals
+      var r = prod(s.product); r.clicks += n(s.clicks); r.orders += n(s.orders); r.commission += n(s.commission);
+      if (s.clicks != null && s.clicks !== '') r.hasClicks = true;
+      r.hasSales = true;
+    });
     var products = Array.from(pm.values()).sort(function (a, b) {
       return b.commission - a.commission || b.views - a.views || a.product.localeCompare(b.product, 'th');
     });
@@ -275,8 +280,8 @@
     rows.slice(0, 15).forEach(function (r) {
       var tr = document.createElement('tr');
       tr.appendChild(el('td', 'pname' + (isUnknown(r.product) ? ' unk' : ''), r.product));
-      [['คลิป', int(r.posts), 'r'], ['วิว', int(r.views), 'r'], ['คลิก', hasSales ? int(r.clicks) : '–', 'r'],
-        ['สั่งซื้อ', hasSales ? int(r.orders) : '–', 'r'], ['ค่าคอม', hasSales ? baht(r.commission) : '–', 'r money']].forEach(function (c) {
+      [['คลิป', int(r.posts), 'r'], ['วิว', int(r.views), 'r'], ['คลิก', hasSales && r.hasClicks ? int(r.clicks) : '–', 'r'],
+        ['สั่งซื้อ', hasSales && r.hasSales ? int(r.orders) : '–', 'r'], ['ค่าคอม', hasSales && r.hasSales ? baht(r.commission) : '–', 'r money']].forEach(function (c) {
         var td = el('td', c[2], c[1]);
         td.setAttribute('data-label', c[0]);
         tr.appendChild(td);
@@ -325,18 +330,47 @@
   }
 
   // ---------- load ----------
+  var API = String(window.AFF_API || '');
+  function getJson(url, opt) {
+    return fetch(url, opt).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  /** data.json (written by Claude) + what the owner added on the add-data page (Google Sheet). */
+  function merge(base, sheet) {
+    var d = { page: base.page, updated: base.updated, posts: [], shopee: [] };
+    var names = (sheet && sheet.names) || {};
+    var pm = new Map();
+    (Array.isArray(base.posts) ? base.posts : []).forEach(function (p) {
+      var x = Object.assign({}, p);
+      if (names[p.id]) x.product = names[p.id];
+      pm.set(String(p.id), x);
+    });
+    ((sheet && sheet.posts) || []).forEach(function (p) { pm.set(String(p.id), p); });
+    d.posts = Array.from(pm.values());
+    var sm = new Map();
+    function k(r) { return day(r.date) + '|' + prodName(r.product).toLowerCase(); }
+    (Array.isArray(base.shopee) ? base.shopee : []).forEach(function (r) { sm.set(k(r), r); });
+    ((sheet && sheet.sales) || []).forEach(function (r) { sm.set(k(r), r); });
+    d.shopee = Array.from(sm.values());
+    if (sheet && sheet.at && (!d.updated || sheet.at > d.updated)) d.updated = sheet.at;
+    return d;
+  }
   function load(quiet) {
-    return fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (d) {
-        var sig = JSON.stringify(d);
+    var a = getJson('data.json?t=' + Date.now(), { cache: 'no-store' });
+    var b = API ? getJson(API + '?fn=data&t=' + Date.now()).then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; })
+      .catch(function () { return null; }) : Promise.resolve(undefined);
+    return Promise.all([a, b])
+      .then(function (res) {
+        var d = merge(res[0] || {}, res[1]);
+        S.sheetFail = API && res[1] === null;
+        var sig = JSON.stringify(d) + S.sheetFail;
         $('err').hidden = true;
         if (sig === S.sig) return;
         S.sig = sig;
         S.data = d;
         document.body.classList.remove('nodata');
         if (d.page) $('hdSub').textContent = d.page + ' · Facebook + TikTok';
-        $('upd').textContent = d.updated ? 'อัปเดตล่าสุด ' + thDateTime(d.updated) : '';
+        $('upd').textContent = (d.updated ? 'อัปเดตล่าสุด ' + thDateTime(d.updated) : '') +
+          (S.sheetFail ? ' · ⚠ โหลดข้อมูลที่คุณเพิ่มเองไม่สำเร็จ ตัวเลขอาจไม่ครบ' : '');
         drawAll();
       })
       .catch(function () {
@@ -344,11 +378,11 @@
         var e = $('err');
         e.hidden = false;
         e.textContent = 'โหลดข้อมูลไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต แล้วลองใหม่';
-        var b = el('button', '', 'ลองอีกครั้ง');
-        b.type = 'button';
-        b.addEventListener('click', function () { load(false); });
+        var bt = el('button', '', 'ลองอีกครั้ง');
+        bt.type = 'button';
+        bt.addEventListener('click', function () { load(false); });
         e.appendChild(document.createElement('br'));
-        e.appendChild(b);
+        e.appendChild(bt);
         $('upd').textContent = '';
       });
   }
@@ -377,5 +411,6 @@
     rt = setTimeout(function () { if (S.data) drawChart(model().daily); }, 150);
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(true); });
+  if (API) { var add = $('addLink'); if (add) add.hidden = false; }
   load(false);
 })();
