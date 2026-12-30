@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f4fcc">
+<title>Dashboard Shopee Affiliate</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231f4fcc'/%3E%3Cpath d='M6 17V11M10 17V7M14 17v-4M18 17V9' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="tokens.css?v=1">
+<link rel="stylesheet" href="aff.css?v=1">
+</head>
+<body class="nodata">
+<header class="hd">
+  <div class="hd-in">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 17V11M10 17V7M14 17v-4M18 17V9"/></svg></span>
+    <div class="hd-t">
+      <h1>Shopee Affiliate</h1>
+      <p id="hdSub">Facebook + TikTok</p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="ช่วงเวลา">
+      <button type="button" data-range="7" aria-pressed="false">7 วัน</button>
+      <button type="button" data-range="30" aria-pressed="true">30 วัน</button>
+      <button type="button" data-range="all" aria-pressed="false">ทั้งหมด</button>
+    </div>
+    <p class="upd" id="upd">กำลังโหลดข้อมูล…</p>
+  </div>
+
+  <div class="alert" id="err" role="alert" hidden></div>
+
+  <p class="lead" id="lead"></p>
+
+  <section class="kpis" aria-label="ตัวเลขสรุป">
+    <div class="tile">
+      <div class="tl">โพสต์คลิป</div>
+      <div class="num" id="kPosts">–</div>
+      <div class="sub" id="kPostsSub">&nbsp;</div>
+    </div>
+    <div class="tile">
+      <div class="tl">ยอดวิวรวม</div>
+      <div class="num" id="kViews">–</div>
+      <div class="sub" id="kViewsSub">จำนวนครั้งที่เล่นคลิป</div>
+    </div>
+    <div class="tile">
+      <div class="tl">คลิกลิงก์ Shopee</div>
+      <div class="num" id="kClicks">–</div>
+      <div class="sub">จากรายงาน Shopee</div>
+    </div>
+    <div class="tile">
+      <div class="tl">คำสั่งซื้อ</div>
+      <div class="num" id="kOrders">–</div>
+      <div class="sub">จากรายงาน Shopee</div>
+    </div>
+    <div class="tile main">
+      <div class="tl">ค่าคอมมิชชัน</div>
+      <div class="num" id="kComm">–</div>
+      <div class="sub" id="kCommSub">ยอดประมาณการจาก Shopee</div>
+    </div>
+  </section>
+
+  <section class="card" id="cDaily">
+    <h2>ค่าคอมมิชชันรายวัน</h2>
+    <p class="cap">บาท ตามวันที่ในรายงาน Shopee · แตะแท่งกราฟเพื่อดูตัวเลข</p>
+    <div class="chart" id="chart"></div>
+    <div class="tip" id="tip" aria-live="polite"></div>
+    <div class="empty" id="dailyEmpty" hidden>
+      <b>ยังไม่มีข้อมูลจาก Shopee</b>
+      <span>เข้าแอป Shopee Affiliate แล้วดาวน์โหลดรายงาน ส่งไฟล์ให้ Claude ตัวเลขคลิก คำสั่งซื้อ และค่าคอมจะขึ้นที่นี่</span>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" id="cPlat">
+      <h2>Facebook เทียบ TikTok</h2>
+      <p class="cap">คลิปที่โพสต์ในช่วงที่เลือก</p>
+      <div class="plats" id="plats"></div>
+    </section>
+
+    <section class="card" id="cProd">
+      <h2>สินค้า</h2>
+      <p class="cap">เรียงตามค่าคอมมิชชัน แล้วตามยอดวิว</p>
+      <div class="tw">
+        <table class="tbl">
+          <thead><tr><th>สินค้า</th><th class="r">คลิป</th><th class="r">วิว</th><th class="r">คลิก</th><th class="r">สั่งซื้อ</th><th class="r">ค่าคอม</th></tr></thead>
+          <tbody id="prodBody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="prodEmpty" hidden><span>ยังไม่มีคลิปหรือยอดขายในช่วงนี้</span></div>
+    </section>
+  </div>
+
+  <section class="card" id="cPosts">
+    <h2>โพสต์ล่าสุด</h2>
+    <p class="cap">ใหม่สุดก่อน · ตัวเลขอัปเดตทุกครั้งที่ Claude ดึงข้อมูลใหม่</p>
+    <ul class="posts" id="posts"></ul>
+    <div class="empty" id="postsEmpty" hidden><span>ยังไม่มีคลิปในช่วงนี้ ลองเลือก "ทั้งหมด"</span></div>
+    <button type="button" class="more" id="more" hidden></button>
+  </section>
+
+  <footer class="foot">
+    <p>ข้อมูลโพสต์มาจาก Facebook / TikTok ผ่าน Windsor.ai ส่วนคลิก คำสั่งซื้อ และค่าคอม มาจากรายงาน Shopee Affiliate ที่คุณส่งให้ Claude</p>
+  </footer>
+</main>
+
+<script src="aff.js?v=1"></script>
+</body>
+</html>
